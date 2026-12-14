@@ -19,7 +19,7 @@
   "use strict";
 
   const INSTALL_KEY = "__betterUiImropvement";
-  const VERSION = "1.5.7";
+  const VERSION = "1.5.8";
   const PINNED_THREAD_ICON_STYLE_ID = "better-ui-imropvement-ui-pinned-thread-icon-style";
   const PROJECT_COLOR_STORAGE_KEY = "sidebar-project-backgrounds:colors";
   const LEGACY_STORAGE_PREFIX = "better-ui-imropvement-ui-improvements:";
@@ -245,7 +245,12 @@
       const mod = Object.getOwnPropertyDescriptor(record, "exports")?.value;
       if (!mod) continue;
       if (Object.hasOwn(mod, "createElement") && Object.hasOwn(mod, "useState")) React = mod;
-      if (Object.hasOwn(mod, "createRoot") && Object.hasOwn(mod, "hydrateRoot")) ReactDOM = mod;
+      if (Object.hasOwn(mod, "createRoot") && typeof mod.createRoot === "function") {
+        // Client-only builds omit hydrateRoot. Match the React DOM root options instead.
+        const rootSource = Function.prototype.toString.call(mod.createRoot);
+        if (Object.hasOwn(mod, "hydrateRoot") ||
+            ["nodeType", "identifierPrefix", "onUncaughtError"].every(key => rootSource.includes(key))) ReactDOM = mod;
+      }
       const factory = runtime.m[id];
       if (!components && typeof factory === "function" && dropdownSource(Function.prototype.toString.call(factory))) {
         const found = choiceComponents(mod);
@@ -962,7 +967,7 @@ function createSessionThreadActionsManager() {
 
   function threadMenuRefFor(row) {
     const fibers = [];
-    for (let fiber = reactFiberFor(row), depth = 0; fiber && depth < 20; depth += 1, fiber = fiber.return) {
+    for (let fiber = reactFiberFor(row), depth = 0; fiber && depth < 40; depth += 1, fiber = fiber.return) {
       fibers.push(fiber, fiber.alternate);
     }
     const visited = new Set();
@@ -1006,6 +1011,8 @@ function createSessionThreadActionsManager() {
 
   function appendThreadActions(items, context) {
     if (!Array.isArray(items) || !context) return items;
+    const selected = '[data-app-action-sidebar-thread-selected="true"]';
+    if (context.row?.matches?.(selected) && document.querySelectorAll(selected).length > 1) return items;
     const next = items.filter((item) => ![
       REGENERATE_ITEM_ID,
       EXPORT_ITEM_ID,
@@ -1102,10 +1109,15 @@ function createSessionThreadActionsManager() {
         const epoch = operationEpoch;
         const context = record.context;
         const result = record.original.apply(this, args);
-        if (result && typeof result.then === "function") {
-          return result.then((items) => epoch === operationEpoch ? appendThreadActions(items, context) : items);
+        const extend = items => epoch === operationEpoch ? appendThreadActions(items, context) : items;
+        // The desktop menu now waits for updates and passes read directly to Promise.then.
+        if (typeof result?.read === "function" && Array.isArray(result.updates)) {
+          return { ...result, read: (...params) => extend(result.read(...params)) };
         }
-        return appendThreadActions(result, context);
+        if (result && typeof result.then === "function") {
+          return result.then(extend);
+        }
+        return extend(result);
       };
       record.wrapped.__betterUiImropvementThreadMenuOriginal = original;
       try {
@@ -1139,6 +1151,7 @@ function createSessionThreadActionsManager() {
         for (let index = 0; hook && index < 160; index += 1, hook = hook.next) {
           const state = hook.memoizedState;
           candidates.push(state?.current, state?.scope, state);
+          if (Array.isArray(state) && state.length === 2 && Array.isArray(state[1])) candidates.push(state[0]);
         }
       }
     }
@@ -2079,15 +2092,15 @@ function createSessionThreadActionsManager() {
       const scope = scopeFromRow(context.row);
       if (!scope) throw new Error(labels().unavailable);
       for (const module of await currentAppModules()) {
-        const open = Object.values(module).find(value => {
-          if (typeof value !== "function") return false;
-          try {
-            const source = Function.prototype.toString.call(value);
-            return source.includes("DeleteThreadDialog") && source.includes("returnFocusTo") && source.includes(".threadId");
-          } catch { return false; }
-        });
-        if (open) {
-          if (epoch === operationEpoch) await open(scope, {hostId: context.hostId, threadId: context.threadId}, {returnFocusTo: context.row});
+        for (const open of Object.values(module)) {
+          if (typeof open !== "function") continue;
+          let source;
+          try { source = Function.prototype.toString.call(open); } catch { continue; }
+          if (!source.includes("DeleteThreadDialog") || !source.includes("returnFocusTo")) continue;
+          const batch = /\bthreads\s*:/.test(source) && source.includes(".every(");
+          if (!batch && !source.includes(".threadId")) continue;
+          const target = { hostId: context.hostId, threadId: context.threadId };
+          if (epoch === operationEpoch) await open(scope, batch ? [target] : target, {returnFocusTo: context.row});
           return;
         }
       }
@@ -2665,9 +2678,15 @@ function createSidebarSlotFinder() {
 
     const findSidebarSlot = () => {
       const navigation = document.querySelector('nav[data-app-navigation-rail], aside.app-shell-left-panel nav[class~="group/sidebar-rail"]');
+      const panel = document.querySelector("aside.app-shell-left-panel");
+      if (!navigation && panel) {
+        const profile = panel.querySelector?.('[data-sidebar-navigation-root] button:is([aria-label="打开个人资料菜单"], [aria-label="Open profile menu"])');
+        const toolbar = profile?.closest(".h-toolbar");
+        return toolbar && isVisibleElement(toolbar) ? createBottomToolbarSlot(toolbar) : null;
+      }
       // A hidden or unfinished modern rail is not a legacy sidebar.
-      if (navigation || document.querySelector("aside.app-shell-left-panel")) {
-        if (!navigation || !isVisibleElement(navigation)) return null;
+      if (navigation) {
+        if (!isVisibleElement(navigation)) return null;
         let slot = navigation.querySelector(':scope > [data-codexpp="usage-slot"]');
         if (!slot) {
           slot = document.createElement("div");
@@ -2761,13 +2780,15 @@ function createSidebarSlotFinder() {
 
 function createCodexSidebarAdapter(api) {
   const ensureUsageSlot = createSidebarSlotFinder();
-  const RAIL_SELECTOR = 'nav[data-app-navigation-rail], aside.app-shell-left-panel nav[class~="group/sidebar-rail"]';
+  const PROFILE_TOOLBAR = 'aside.app-shell-left-panel [data-sidebar-navigation-root] .h-toolbar';
+  const RAIL_SELECTOR = 'nav[data-app-navigation-rail], aside.app-shell-left-panel nav[class~="group/sidebar-rail"], ' + PROFILE_TOOLBAR;
   let stopHidingUsage = null;
 
   const currentUsageButtons = () => {
     const rails = [...document.querySelectorAll("nav[data-app-navigation-rail]")];
     const splitRail = document.querySelector('aside.app-shell-left-panel nav[class~="group/sidebar-rail"]');
     if (splitRail) rails.push(splitRail);
+    rails.push(...document.querySelectorAll(PROFILE_TOOLBAR));
     return [...new Set(rails.flatMap((rail) => [...rail.querySelectorAll('button[aria-label]')]))]
       .filter((button) => {
         const label = (button.getAttribute("aria-label") || "").trim().toLowerCase();
@@ -5820,7 +5841,7 @@ const FEATURES = {
       }
     };
     const style = document.createElement("style");
-    style.textContent = '[data-codexpp="usage-slot"]:has(> [data-codexpp="app-theme-toggle"]) { flex-direction: column; gap: 4px; }';
+    style.textContent = '[data-codexpp="usage-slot"]:has(> [data-codexpp="app-theme-toggle"]) { gap: 4px; } [data-codexpp-usage-slot="navigation-rail"] { flex-direction: column; }';
     document.head.appendChild(style);
     const layoutObserver = new MutationObserver(() => {
       if (!button.isConnected) refresh();
@@ -9190,7 +9211,7 @@ const FEATURES = {
         "button[aria-haspopup='menu'], [role='button'][aria-haspopup='menu']",
       );
       let fiber = reactFiberFor(button);
-      for (let depth = 0; fiber && depth < 32; depth += 1, fiber = fiber.return) {
+      for (let depth = 0; fiber && depth < 48; depth += 1, fiber = fiber.return) {
         const handle = fiber.memoizedProps?.ref?.current;
         if (handle && typeof handle.getContextMenuItems === "function") return handle;
       }

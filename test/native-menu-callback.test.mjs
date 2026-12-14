@@ -107,6 +107,29 @@ test("native context-menu and row-actions calls keep their receiver and argument
   assert.equal(harness.appendCount, 2, "the native result is extended once per invocation");
 });
 
+test("deeper native menus extend deferred reads without starting updates or changing their receiver", async () => {
+  const updates = [Promise.resolve()];
+  let reads = 0;
+  const menu = { updates, read() { assert.equal(this, menu); return { reads: ++reads }; } };
+  const { row, state } = makeRow(function native() { /* native-menu */ return menu; });
+  for (let depth = 0; depth < 24; depth++) row.fiber = { return: row.fiber };
+  const harness = makeHarness({ rows: [row] });
+  harness.menu.patchMenus();
+  for (const channel of ["context-menu", "row-actions"]) {
+    const result = state.callback(channel);
+    assert.equal(result.updates, updates);
+    assert.equal(harness.appendCount, reads);
+    const read = result.read;
+    await Promise.all(result.updates);
+    assert.deepEqual(read().actions, ["thread-1"]);
+    assert.equal(harness.appendCount, reads);
+  }
+  const pending = state.callback("context-menu");
+  harness.context.operationEpoch++;
+  assert.equal(pending.read().actions, undefined);
+  assert.equal(harness.appendCount, 2);
+});
+
 test("native callback updates refresh repeatedly, propagate rejection, and restore the latest factory", async () => {
   const calls = [];
   const rejection = new Error("native menu unavailable");

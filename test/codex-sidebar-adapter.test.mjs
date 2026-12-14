@@ -40,9 +40,14 @@ test("Codex sidebar adapter owns current and split-rail Usage controls with reve
   const rail = makeRail("current", [nativeUsage, pluginUsage]);
   let currentRails = [rail];
   let splitRail = null;
+  let toolbar = null;
   let queryCount = 0;
   const document = {
-    querySelectorAll(selector) { queryCount += 1; return selector === "nav[data-app-navigation-rail]" ? currentRails : []; },
+    querySelectorAll(selector) {
+      queryCount += 1;
+      if (selector.includes("data-sidebar-navigation-root") && toolbar) return [toolbar];
+      return selector === "nav[data-app-navigation-rail]" ? currentRails : [];
+    },
     querySelector(selector) { queryCount += 1; return selector.includes("group/sidebar-rail") ? splitRail : null; },
   };
   let mutationCallback = null;
@@ -89,8 +94,15 @@ test("Codex sidebar adapter owns current and split-rail Usage controls with reve
   assert.equal(splitUsage.style.value, "none", "split-only rail controls use the same adapter");
   assert.equal(englishUsage.style.value, "grid");
 
+  const footerUsage = new Button("用量", { display: "inline-flex" });
+  toolbar = makeRail("footer", [footerUsage, pluginUsage]);
+  splitRail = null;
+  mutationCallback([{target: toolbar, addedNodes: [], removedNodes: []}]);
+  assert.equal(footerUsage.style.value, "none");
+  assert.equal(pluginUsage.style.value, "flex");
   dispose();
   dispose();
+  assert.equal(footerUsage.style.value, "inline-flex");
   assert.equal(splitUsage.style.value, "block");
   assert.equal(disconnected, 1);
   adapter.stop();

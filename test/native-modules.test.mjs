@@ -76,7 +76,7 @@ test('thread menu discovery reaches the expanded native sidebar hook list', () =
 test('project color menu discovery crosses the new dropdown wrappers', () => {
   const handle={getContextMenuItems:()=>[]};
   let fiber={memoizedProps:{ref:{current:handle}},return:null};
-  for(let i=0;i<23;i++) fiber={memoizedProps:{},return:fiber};
+  for(let i=0;i<32;i++) fiber={memoizedProps:{},return:fiber};
   const context=vm.createContext({reactFiberFor:()=>fiber});
   vm.runInContext(source.slice(source.indexOf('    const projectActionsHandleFor ='),source.indexOf('    const nativeMenuMessage ='))+'\nglobalThis.findHandle=projectActionsHandleFor;',context);
   assert.equal(context.findHandle({querySelector:()=>({})}),handle);

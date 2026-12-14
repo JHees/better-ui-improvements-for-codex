@@ -25,6 +25,20 @@ test('modern startup waits for its rail and never probes legacy placement', () =
   assert.equal(context.findSlot(), null);
 });
 
+test('a unified sidebar uses the profile toolbar when there is no separate navigation rail', () => {
+  const toolbar = {};
+  const profile = { closest: selector => selector === '.h-toolbar' ? toolbar : null };
+  const panel = { querySelector: selector => selector.includes('data-sidebar-navigation-root') ? profile : null };
+  let visible = true;
+  const context = vm.createContext({ document: { querySelector: selector => selector === 'aside.app-shell-left-panel' ? panel : null },
+    isVisibleElement: () => visible, createBottomToolbarSlot: row => row,
+    findUsageSidebar: () => { throw Error('unexpected legacy scan'); } });
+  vm.runInContext(slotSource + '\nglobalThis.findSlot = findSidebarSlot;', context);
+  assert.equal(context.findSlot(), toolbar);
+  visible = false;
+  assert.equal(context.findSlot(), null);
+});
+
 test('legacy layout still uses a confirmed bottom toolbar without a floating placeholder', () => {
   class Element {}
   const control = new Element(), sidebar = new Element(), toolbar = new Element();

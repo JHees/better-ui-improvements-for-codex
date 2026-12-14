@@ -56,6 +56,17 @@ test("model discovery works on settings pages without sidebar rows", () => {
   assert.equal(find(), settings);
 });
 
+test("title and project lookup accept a memoized service scope and ignore the dependency array", () => {
+  const scope = { query: {}, queryClient: {}, get() {}, set() {}, watch() {}, when() {} };
+  const functions = source.slice(source.indexOf("  function scopeFromRow("), source.indexOf("  function nativeScopeElement("));
+  const resolve = vm.runInNewContext(functions + "\nscopeFromRow", {
+    reactFiberFor: state => ({ memoizedState: { memoizedState: state } }),
+  });
+  assert.equal(resolve([scope, []]), scope);
+  assert.equal(resolve([null, [scope]]), null);
+  assert.equal(resolve([scope, {}]), null);
+});
+
 test("Mini is the initial default; a saved choice survives a fresh startup and uses supported effort", async () => {
   const h = harness();
   assert.equal(h.settings.selectedModel(), mini.model);

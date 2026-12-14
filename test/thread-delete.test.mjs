@@ -32,6 +32,15 @@ test('delete menu reuses an existing native item and closes before opening the d
   assert.deepEqual(selected, [context, context]);
 });
 
+test('a multi-selection retains the native bulk menu without any single-thread command', () => {
+  const context = { row: { matches: () => true } };
+  const append = vm.runInNewContext(`${extract('  function appendThreadActions(', '  function patchMenus(')};appendThreadActions`, {
+    document: { querySelectorAll: () => [context.row, {}] },
+  });
+  const menu = [{ id: 'delete-thread', onSelect() {} }];
+  assert.equal(append(menu, context), menu);
+});
+
 test('native delete discovery resolves the hashed per-thread dialog bundle from its menu factory', () => {
   const discover = vm.runInNewContext(`${extract('  function nativeDeleteRuntimeFromModules(', '  async function loadNativeDeleteRuntime(')};nativeDeleteRuntimeFromModules`);
   function modal(scope, component, props, options) {
@@ -117,6 +126,25 @@ test('background deletion stays pending until the native request settles and rep
     await sandbox.deleteThreadInBackground(context, scope, 0);
     assert.equal(requests.length, 1, 'a stopped confirmation must not start deletion');
   }
+});
+
+test('batch confirmation receives only the selected local thread and returns focus to its row', async () => {
+  const calls = [], row = {}, scope = {};
+  async function open(app, targets, { returnFocusTo }) {
+    const DeleteThreadDialog = { threads: targets, returnFocusTo };
+    if (targets.length > 0 && targets.every(item => item.hostId)) calls.push([app, DeleteThreadDialog]);
+  }
+  const sandbox = vm.createContext({
+    SESSION_ACTION_DELETE: 'delete', inFlight: new Set(), operationEpoch: 0, scopeFromRow: () => scope,
+    currentAppModules: async () => [{ open }], log() {}, showToast: assert.fail,
+    loadNativeDeleteRuntime: () => { throw Error('unexpected fallback'); },
+  });
+  vm.runInContext(extract('  async function openNativeDeleteDialog(', '  function start()'), sandbox);
+  await sandbox.openNativeDeleteDialog({row, hostId: 'local', threadId: 'target', threadKey: 'local:target'});
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], scope);
+  assert.deepEqual(Array.from(calls[0][1].threads, item => ({...item})), [{hostId:'local',threadId:'target'}]);
+  assert.equal(calls[0][1].returnFocusTo, row);
 });
 
 test('current native deletion skips opaque exports and keeps confirmation in the native opener', async () => {

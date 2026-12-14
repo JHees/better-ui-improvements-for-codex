@@ -15,6 +15,18 @@ test('current Codex resolves the cached menu without requiring a legacy shared c
  assert.equal(choices.React,React);assert.equal(choices.ReactDOM,ReactDOM);assert.equal(choices.Menu,Menu);assert.equal(choices.Dropdown,Dropdown);
 });
 
+test('client-only builds expose the React root without hydration',()=>{
+ const React={createElement(){},useState(){}};
+ const ReactDOM={createRoot(node,options){return [node.nodeType,options.onUncaughtError,options.identifierPrefix];}};
+ const Menu={RadioGroup(){},RadioItem(){},Section(){},Title(){}};
+ function Dropdown({triggerButton:t,matchTriggerWidth:w,onOpenAutoFocus:f}){return [t,w,f];}
+ const unrelated={createRoot(){throw new Error('unrelated root');}};
+ const runtime={c:{a:{exports:React},b:{exports:ReactDOM},other:{exports:unrelated},c:{exports:{Menu,Dropdown}}},m:{c:Dropdown}};
+ assert.equal(cachedNativeChoices(runtime)?.ReactDOM,ReactDOM);
+ delete runtime.c.b;
+ assert.equal(cachedNativeChoices(runtime),undefined);
+});
+
 test('native UI factories resolve through renamed export wrappers, not fixed bundle aliases',()=>{
  const bundle='var r$=q((e=>{e.createElement=function(){};})),reactWrap=q(((e,t)=>{t.exports=r$()})),client=q((e=>{e.createRoot=function(){};})),domWrap=q(((e,t)=>{function check(){}check(),t.exports=client()}));export{reactWrap as abc,domWrap as xyz};';
  assert.equal(nativeFactoryExport(bundle,'.createElement=function'),'abc');
