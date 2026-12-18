@@ -32,6 +32,87 @@ test("pinned local rows follow explicit assignments, including linked projects",
   assert.equal(resolve(row, index), null);
 });
 
+function wrapFiber(fiber, depth) {
+  for (let i = 0; i < depth; i++) fiber = { return: fiber };
+  return fiber;
+}
+
+test("pinned membership reaches the native query cache through extra sidebar wrappers", () => {
+  const body = source.slice(source.indexOf('  "sidebar-conversation-colors"(api) {'));
+  const scopeLookup = source.slice(source.indexOf("  function scopeFromRow("), source.indexOf("  function nativeScopeElement("));
+  const membership = body.slice(body.indexOf("    const membershipKeys"), body.indexOf("    document.getElementById"));
+  const state = {
+    "thread-project-assignments": { chat: { projectId: "workspace" } },
+    "local-projects": { workspace: { chatGptBacking: { projectId: "cloud" } } },
+    "projectless-thread-ids": [],
+  };
+  const scope = { query: {}, get() {}, set() {}, watch() {}, when() {}, queryClient: {
+    getQueryData: key => ({ value: state[JSON.parse(key[2]).key] }),
+  } };
+  const row = { getAttribute: name => ({
+    "data-app-action-sidebar-thread-pinned": "true",
+    "data-app-action-sidebar-thread-host-id": "local",
+    "data-app-action-sidebar-thread-id": "local:chat",
+  })[name] };
+  const sidebar = { querySelectorAll: () => [], querySelector: () => row };
+  const resolve = vm.runInNewContext(`${scopeLookup}\n${membership}
+    const sessionThreadActions = { queryClientForRow: row => scopeFromRow(row)?.queryClient };
+    ${featureFunction(body, "projectIndex")}
+    ${featureFunction(body, "pinnedProjectInfo")}
+    () => {
+      const index = projectIndex(sidebar);
+      index.byId.set("cloud", { id: "cloud" });
+      return pinnedProjectInfo(row, index);
+    }`, {
+    sidebar, row, reactFiberFor: node => node.fiber, PROJECT_SELECTOR: "project", PROJECT_LIST_SELECTOR: "list",
+    normalize: value => String(value || "").toLowerCase(),
+  });
+  for (const depth of [6, 23, 50]) {
+    row.fiber = wrapFiber({
+      memoizedState: { memoizedState: [scope, []] },
+      get return() { throw new Error("stop at the nearest valid scope"); },
+    }, depth);
+    assert.equal(resolve()?.id, "cloud", `service at depth ${depth}`);
+  }
+  state["projectless-thread-ids"].push("chat");
+  assert.equal(resolve(), false);
+});
+
+test("a pinned row retaining its temporary key uses the persisted conversation for project membership", () => {
+  const body = source.slice(source.indexOf('  "sidebar-conversation-colors"(api) {'));
+  const key = "local:client-new-thread:12345678-1234-1234-1234-123456789abc";
+  const id = "abcdef01-1234-1234-1234-123456789abc";
+  const attrs = {
+    "data-app-action-sidebar-thread-id": key,
+    "data-app-action-sidebar-thread-host-id": "local",
+    "data-app-action-sidebar-thread-kind": "local",
+    "data-app-action-sidebar-thread-pinned": "true",
+  };
+  class Row { getAttribute(name) { return attrs[name]; } }
+  const props = { hostId: "local", conversationId: id, dataAttributes: { ...attrs } };
+  const constants = source.slice(source.indexOf("  const LOCAL_THREAD_ID_PATTERN ="), source.indexOf("  const LEGACY_MENU_SOURCE_MARKERS ="));
+  const context = source.slice(source.indexOf("  function localThreadIdFromKey("), source.indexOf("  function createStableMenuRef("));
+  const resolve = vm.runInNewContext(`${constants}\n${context}
+    const sessionThreadActions = { localThreadIdForRow: row => threadContextFor(row)?.threadId };
+    ${featureFunction(body, "pinnedProjectInfo")}\npinnedProjectInfo`, {
+    normalize: value => String(value || "").toLowerCase(),
+    HTMLElement: Row, reactFiberFor: () => wrapFiber({ memoizedProps: props }, 22),
+  });
+  const row = new Row();
+  const local = { id: "workspace" }, cloud = { id: "cloud" };
+  const index = { byId: new Map([[local.id, local], [cloud.id, cloud]]), projectless: new Set(),
+    assignments: { [id]: { projectId: local.id } },
+    localProjects: { workspace: { chatGptBacking: { projectId: cloud.id } } } };
+  assert.equal(resolve(row, index), local);
+  index.byId.delete(local.id);
+  assert.equal(resolve(row, index), cloud);
+  index.projectless.add(id);
+  assert.equal(resolve(row, index), false);
+  index.projectless.clear();
+  props.dataAttributes["data-app-action-sidebar-thread-id"] = "local:another-row";
+  assert.equal(resolve(row, index), null);
+});
+
 test("native projects remain eligible before layout and regardless of their label", () => {
   class Element { constructor(label) { this.label = label; } }
   const eligible = vm.runInNewContext(`${featureFunction(backgrounds, "isProjectRow")}\nisProjectRow`, {
@@ -227,12 +308,14 @@ test("standalone cloud conversations resolve their native project id and share t
     normalize: value => String(value || "").trim().toLowerCase(), attrValue: () => "", projectInfo: () => null,
     pinnedProjectInfo: () => null, secondaryProjectInfo: () => ({id: "", label: "Misleading directory name"}),
   });
-  const thread = props => {
-    let fiber = {memoizedProps: props};
-    for (let depth = 0; depth < 9; depth += 1) fiber = {memoizedProps: {}, return: fiber};
-    return {__reactFiber$fixture: fiber, closest: () => null};
-  };
+  const thread = (props, depth = 9) => ({
+    __reactFiber$fixture: wrapFiber({ memoizedProps: props }, depth), closest: () => null,
+  });
   assert.equal(resolve(thread({conversationId: "cloud-chat", projectId: project.id}), index), project);
+  assert.equal(resolve(thread({conversationId: "cloud-chat", projectId: project.id}, 23), index), project);
+  const unrelated = thread({conversationId: "outside-sidebar", projectId: project.id});
+  unrelated.__reactFiber$fixture = { type: "aside", return: unrelated.__reactFiber$fixture };
+  assert.equal(resolve(unrelated, index).id, "", "ignore project metadata outside the sidebar");
   assert.equal(resolve(thread({conversationId: "cloud-chat", projectId: null}), index), null);
   assert.equal(resolve(thread({conversationId: "cloud-chat", projectId: " "}), index), null);
   const unavailable = resolve(thread({conversationId: "cloud-chat", projectId: "g-p-collapsed"}), index);

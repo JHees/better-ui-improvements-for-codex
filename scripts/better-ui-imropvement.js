@@ -19,7 +19,7 @@
   "use strict";
 
   const INSTALL_KEY = "__betterUiImropvement";
-  const VERSION = "1.5.8";
+  const VERSION = "1.5.9";
   const PINNED_THREAD_ICON_STYLE_ID = "better-ui-imropvement-ui-pinned-thread-icon-style";
   const PROJECT_COLOR_STORAGE_KEY = "sidebar-project-backgrounds:colors";
   const LEGACY_STORAGE_PREFIX = "better-ui-imropvement-ui-improvements:";
@@ -915,7 +915,10 @@ function createSessionThreadActionsManager() {
     let ephemeral = /^(?:true|1)$/i.test(
       row.getAttribute("data-app-action-sidebar-thread-ephemeral") || "",
     );
-    for (let fiber = reactFiberFor(row), depth = 0; fiber && depth < 18; depth += 1, fiber = fiber.return) {
+    // Sidebar wrappers vary by build. Keep row metadata inside the sidebar.
+    const visited = new Set();
+    for (let fiber = reactFiberFor(row); fiber && fiber.type !== "aside" && !visited.has(fiber); fiber = fiber.return) {
+      visited.add(fiber);
       for (const props of [fiber.memoizedProps, fiber.pendingProps]) {
         if (props?.isAeonThread === true || props?.isEphemeral === true) ephemeral = true;
         // Persisted chats can retain their optimistic sidebar key until remount.
@@ -1140,26 +1143,26 @@ function createSessionThreadActionsManager() {
     }, delay);
   }
 
-  function scopeFromRow(row, visited = null) {
+  function scopeFromRow(row, visited = new Set()) {
     const requiredFunctions = ["get", "set", "watch", "when"];
-    const candidates = [];
-    for (let fiber = reactFiberFor(row), depth = 0; fiber && depth < 20; depth += 1, fiber = fiber.return) {
-      if (visited?.has(fiber)) break;
-      visited?.add(fiber);
+    const isScope = candidate =>
+      candidate && typeof candidate === "object" &&
+      "query" in candidate && "queryClient" in candidate &&
+      requiredFunctions.every((key) => typeof candidate[key] === "function");
+    // Find the nearest service even when Codex inserts extra row wrappers.
+    for (let fiber = reactFiberFor(row); fiber && !visited.has(fiber); fiber = fiber.return) {
+      visited.add(fiber);
       for (const candidateFiber of [fiber, fiber.alternate]) {
         let hook = candidateFiber?.memoizedState;
         for (let index = 0; hook && index < 160; index += 1, hook = hook.next) {
           const state = hook.memoizedState;
-          candidates.push(state?.current, state?.scope, state);
-          if (Array.isArray(state) && state.length === 2 && Array.isArray(state[1])) candidates.push(state[0]);
+          const scope = [state?.current, state?.scope, state].find(isScope);
+          if (scope) return scope;
+          if (Array.isArray(state) && state.length === 2 && Array.isArray(state[1]) && isScope(state[0])) return state[0];
         }
       }
     }
-    return candidates.find((candidate) =>
-      candidate && typeof candidate === "object" &&
-      "query" in candidate && "queryClient" in candidate &&
-      requiredFunctions.every((key) => typeof candidate[key] === "function"),
-    ) || null;
+    return null;
   }
 
   function nativeScopeElement() {
@@ -2220,6 +2223,7 @@ function createSessionThreadActionsManager() {
 
   return {
     queryClientForRow(row) { return scopeFromRow(row)?.queryClient; },
+    localThreadIdForRow(row) { return threadContextFor(row)?.threadId; },
     async setAppTheme(theme) {
       if (!["light", "dark"].includes(theme)) throw new Error("Invalid app theme");
       // Current Codex exposes the native settings service in its loaded module runtime.
@@ -9642,7 +9646,11 @@ const FEATURES = {
           thread.getAttribute("data-app-action-sidebar-thread-host-id") !== "local") return null;
       const key = thread.getAttribute("data-app-action-sidebar-thread-id");
       if (!key?.startsWith("local:")) return null;
-      const threadId = key.slice("local:".length);
+      // A newly pinned chat may still have its temporary key after persistence.
+      const threadId = key.startsWith("local:client-new-thread:")
+        ? sessionThreadActions.localThreadIdForRow(thread)
+        : key.slice("local:".length);
+      if (!threadId) return null;
       if (index.projectless.has(threadId)) return false;
       const id = index.assignments?.[threadId]?.projectId;
       if (typeof id !== "string" || !id) return null;
@@ -9676,7 +9684,7 @@ const FEATURES = {
       // Local rows expose hover-card project ids; cloud conversation rows
       // expose conversationId/projectId instead. Labels alone can be working
       // directory basenames and must not be treated as membership.
-      for (let depth = 0; fiber && depth < 12 && !visited.has(fiber); depth += 1) {
+      while (fiber && fiber.type !== "aside" && !visited.has(fiber)) {
         visited.add(fiber);
         for (const props of [fiber.memoizedProps, fiber.pendingProps]) {
           if (!props || typeof props !== "object") continue;
@@ -9833,6 +9841,8 @@ const FEATURES = {
       "data-project-id",
       "data-project-name",
       "data-app-action-sidebar-thread-row",
+      "data-app-action-sidebar-thread-id",
+      "data-app-action-sidebar-thread-pinned",
       "data-thread-title",
     ] });
 
