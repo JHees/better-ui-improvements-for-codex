@@ -143,19 +143,129 @@ test("a full project scan colors separate rows with the same name and reconciles
   assert.deepEqual(reconciled, []);
 });
 
-test("changing one project color refreshes all project rows without dropping other menu hooks", () => {
-  let allScans = 0, partialScans = 0, persisted = 0;
-  const prefs = {};
-  const choose = vm.runInNewContext(`${featureFunction(backgrounds, "setProjectColor")}\nsetProjectColor`, {
-    colorPrefs: prefs, preferenceKeysFor: info => [`id:${info.id}`],
-    apply: () => { allScans += 1; }, applyColorToCurrentRows: () => { partialScans += 1; },
-    persistColorPrefs: () => { persisted += 1; }, scheduleApply() {},
+// Exercise the production storage adapter and the menu, including the save
+// acknowledgement. Each window has its own closure and shares only storage.
+const colorKey = "codex-script-loader:io.github.jhees.better-ui-imropvement:sidebar-project-backgrounds:colors";
+const oldKey = "codex-script-loader:co.bennett.ui-improvements:sidebar-project-backgrounds:colors";
+const legacyKey = "better-ui-imropvement-ui-improvements:sidebar-project-backgrounds:colors";
+const first = { id: "x", label: "First" };
+const second = { id: "y", label: "Second" };
+
+function openWindow(data, { locks, lang = "en" } = {}) {
+  const window = new EventTarget();
+  const warnings = [], notices = [];
+  const scans = { full: 0, partial: 0, events: 0 };
+  window.navigator = { locks };
+  window.localStorage = {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+  };
+  window.addEventListener("codexpp-sidebar-project-colors-changed", () => { scans.events++; });
+  const section = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
+  const script = [
+    section(source, "  const PROJECT_COLOR_STORAGE_KEY =", "  const SCRIPT_LOAD_ID"),
+    section(source, "  function createProjectColorCompatibleApi(", "  function installPinnedThreadIconStyle("),
+    "const api = createProjectColorCompatibleApi(baseApi), COLOR_STORAGE_KEY = PROJECT_COLOR_STORAGE_KEY;",
+    "let disposed = false; const normalize = s => s.trim().toLowerCase();",
+    section(backgrounds, "    const colorPrefsCacheKey =", "    const patchedProjectActionHandles"),
+    section(backgrounds, "    const projectKey =", "    const markProjectParts"),
+    section(backgrounds, "    const preferenceKeysFor =", "    const promoteColorPreferenceToId"),
+    featureFunction(backgrounds, "setProjectColor"),
+    "const off = api.projectColors.subscribe(refreshColors);",
+    "({ choose: setProjectColor, get: storedColorForProject, off })",
+  ].join("\n");
+  const actions = vm.runInNewContext(script, {
+    window, CustomEvent, document: { documentElement: { lang } },
+    sessionThreadActions: { showStorageError: message => notices.push(message) },
+    baseApi: { storage: { get: () => null }, log: { warn: (...args) => warnings.push(args) } },
+    apply: () => { scans.full++; }, applyColorToCurrentRows: () => { scans.partial++; }, scheduleApply() {},
   });
-  choose({ id: "project-1" }, "green");
-  assert.equal(prefs["id:project-1"], "green");
-  assert.equal(allScans, 1);
-  assert.equal(partialScans, 0);
-  assert.equal(persisted, 1);
+  return { ...actions, scans, warnings, notices, store: window.localStorage,
+    notify: key => window.dispatchEvent(Object.assign(new Event("storage"), { key })) };
+}
+
+test("changing one project color refreshes all project rows without dropping other menu hooks", async () => {
+  const data = new Map();
+  const page = openWindow(data);
+  await page.choose(first, "green");
+  assert.equal(JSON.parse(data.get(colorKey))["id:x"], "green");
+  assert.deepEqual(page.scans, { full: 1, partial: 0, events: 1 });
+});
+
+test("stale windows preserve unrelated edits before storage events arrive, even after a restart", async () => {
+  const data = new Map();
+  const a = openWindow(data), b = openWindow(data);
+  await a.choose(first, "purple");
+  await b.choose(second, "none");
+  const restarted = openWindow(data);
+  assert.equal(restarted.get(first), "purple");
+  assert.equal(restarted.get(second), "none");
+  a.notify(colorKey);
+  assert.equal(a.get(second), "none");
+  a.off();
+  await b.choose(second, "pink");
+  a.notify(colorKey);
+  assert.equal(a.get(second), "none");
+});
+
+test("explicit choices including Auto override a stale same-project selection", async () => {
+  const data = new Map([[oldKey, JSON.stringify({first:"red"})]]);
+  const a = openWindow(data), b = openWindow(data);
+  assert.equal(data.size, 1, "reads must not rewrite compatibility keys");
+  assert.equal(b.get(first), "red");
+  await a.choose(first, "blue");
+  await b.choose(first, "red");
+  assert.equal(openWindow(data).get(first), "red");
+  await a.choose(first, "auto");
+  assert.deepEqual(JSON.parse(data.get(colorKey)), {});
+  b.notify(colorKey);
+  assert.equal(b.get(first), undefined);
+  assert.equal(openWindow(data).get(first), undefined);
+});
+
+test("concurrent choices re-read under the same Web Lock", async () => {
+  const data = new Map();
+  const pending = [];
+  const locks = { request(key, edit) {
+    assert.equal(key, colorKey);
+    return new Promise(resolve => pending.push(() => resolve(edit())));
+  }};
+  const a = openWindow(data, { locks }), b = openWindow(data, { locks });
+  const edits = [a.choose(first, "blue"), b.choose(second, "red")];
+  assert.equal(pending.length, 2);
+  assert.equal(data.size, 0);
+  for (const run of pending.reverse()) run();
+  await Promise.all(edits);
+  assert.equal(a.get(second), "red");
+  assert.equal(b.get(first), "blue");
+});
+
+for (const failure of ["exception", "silent no-op"]) {
+  test("save failure (" + failure + ") leaves selection intact, warns and allows the same retry", async () => {
+    const data = new Map();
+    const a = openWindow(data, { lang: "zh-CN" });
+    await a.choose(first, "red");
+    const original = a.store.setItem;
+    a.store.setItem = () => { if (failure === "exception") throw Error("private text"); };
+    await a.choose(first, "blue");
+    assert.equal(a.get(first), "red");
+    assert.equal(a.scans.events, 1);
+    assert.match(a.notices[0], /未保存/);
+    assert.doesNotMatch(JSON.stringify(a.warnings), /private text/);
+    a.store.setItem = original;
+    await a.choose(first, "blue");
+    assert.equal(openWindow(data).get(first), "blue");
+    assert.equal(a.scans.events, 2);
+  });
+}
+
+test("unreadable preferences are not overwritten and failed edits are reported", async () => {
+  const data = new Map([[colorKey, "{broken"]]);
+  const a = openWindow(data);
+  await a.choose(first, "purple");
+  assert.match(a.notices[0], /saved/);
+  assert.equal(data.get(colorKey), "{broken");
+  assert.equal(data.has(legacyKey), false);
 });
 
 for (const feature of ["sidebar-project-backgrounds", "sidebar-conversation-colors"]) {

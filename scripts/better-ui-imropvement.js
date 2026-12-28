@@ -2222,6 +2222,10 @@ function createSessionThreadActionsManager() {
   }
 
   return {
+    showStorageError(message) {
+      ensureStyle();
+      showToast(message, "error", 6000);
+    },
     queryClientForRow(row) { return scopeFromRow(row)?.queryClient; },
     localThreadIdForRow(row) { return threadContextFor(row)?.threadId; },
     async setAppTheme(theme) {
@@ -9057,18 +9061,18 @@ const FEATURES = {
       return undefined;
     };
 
-    const promoteColorPreferenceToId = (info) => {
-      if (!info?.id || !info?.label) return false;
+    const promoteColorPreferenceToId = (info, promotions) => {
+      if (!info?.id || !info?.label) return;
       const idKey = `id:${normalize(info.id)}`;
       const labelKey = projectKey(info.label);
       if (
         Object.prototype.hasOwnProperty.call(colorPrefs, idKey) ||
         !Object.prototype.hasOwnProperty.call(colorPrefs, labelKey)
       ) {
-        return false;
+        return;
       }
+      promotions.push([idKey, labelKey]);
       colorPrefs[idKey] = colorPrefs[labelKey];
-      return true;
     };
 
     const paletteFor = (info) => {
@@ -9103,12 +9107,12 @@ const FEATURES = {
 
     const markRows = (rows) => {
       reconcileProjectLists(rows);
-      let promotedPreference = false;
+      const promotions = [];
       for (const row of rows) {
         if (!(row instanceof HTMLElement)) continue;
         const info = projectInfoFor(row);
         const label = info.label;
-        promotedPreference = promoteColorPreferenceToId(info) || promotedPreference;
+        promoteColorPreferenceToId(info, promotions);
         if (storedColorForProject(info) === "none") {
           clearRowMarks(row);
           continue;
@@ -9122,7 +9126,14 @@ const FEATURES = {
         setOptionalStyleVar(row, "--codexpp-project-link-token-override", linkTokenOverrideFor(info));
         markProjectParts(row, label);
       }
-      if (promotedPreference) persistColorPrefs();
+      if (promotions.length) {
+        // A manual selection or reset may have landed while we waited for the lock.
+        persistColorPrefs((latest) => {
+          for (const [id, label] of promotions) {
+            if (!Object.hasOwn(latest, id) && Object.hasOwn(latest, label)) latest[id] = latest[label];
+          }
+        }, false);
+      }
       patchProjectActionMenus(rows);
     };
 
@@ -9143,30 +9154,33 @@ const FEATURES = {
     const projectKey = (label) => normalize(label);
 
     function readColorPrefs() {
-      const value = api.storage.get(COLOR_STORAGE_KEY, {});
-      const stored = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-      const cached = window[colorPrefsCacheKey];
-      return cached && typeof cached === "object" && !Array.isArray(cached)
-        ? { ...cached, ...stored }
-        : stored;
+      return api.storage.get(COLOR_STORAGE_KEY, {});
     }
 
-    const writeColorPrefs = () => {
-      colorPrefs = { ...colorPrefs };
+    const refreshColors = () => {
+      if (disposed) return;
+      colorPrefs = readColorPrefs();
       window[colorPrefsCacheKey] = colorPrefs;
-      const result = api.storage.set(COLOR_STORAGE_KEY, colorPrefs);
-      window.dispatchEvent(new CustomEvent("codexpp-sidebar-project-colors-changed"));
-      return result;
+      apply();
+      scheduleApply();
     };
 
-    const persistColorPrefs = () => {
+    const persistColorPrefs = async (edit, manual = true) => {
       try {
-        Promise.resolve(writeColorPrefs()).catch((e) => {
-          api.log.warn("sidebar project color write failed", e);
-        });
-      } catch (e) {
-        api.log.warn("sidebar project color write failed", e);
+        await api.projectColors.update(edit);
+      } catch {
+        api.log.warn("Project colors could not be saved");
+        if (manual && !disposed) {
+          const zh = /^zh(?:-|$)/i.test(document.documentElement.lang || navigator.language || "");
+          sessionThreadActions.showStorageError(zh
+            ? "项目颜色未保存，请重新选择。"
+            : "Project color wasn’t saved. Select the color again to retry.");
+        }
+        return;
       }
+      if (disposed) return;
+      refreshColors();
+      window.dispatchEvent(new CustomEvent("codexpp-sidebar-project-colors-changed"));
     };
 
     const markProjectParts = (row, label) => {
@@ -9275,13 +9289,13 @@ const FEATURES = {
     };
 
     const setProjectColor = (info, colorId) => {
-      for (const key of preferenceKeysFor(info)) {
-        if (colorId === "auto") delete colorPrefs[key];
-        else colorPrefs[key] = colorId;
-      }
-      apply();
-      persistColorPrefs();
-      scheduleApply();
+      const keys = preferenceKeysFor(info);
+      return persistColorPrefs((latest) => {
+        for (const key of keys) {
+          if (colorId === "auto") delete latest[key];
+          else latest[key] = colorId;
+        }
+      });
     };
 
     const appendProjectColorSubmenu = (items, info) => {
@@ -9471,6 +9485,7 @@ const FEATURES = {
       childList: true,
       subtree: true,
     });
+    const unsubscribeColors = api.projectColors.subscribe(refreshColors);
     const onWindowFocus = () => scheduleApply();
     const onVisibilityChange = () => scheduleApply();
     window.addEventListener("focus", onWindowFocus);
@@ -9485,6 +9500,7 @@ const FEATURES = {
       retryTimers.forEach((timer) => window.clearTimeout(timer));
       window.removeEventListener("focus", onWindowFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      unsubscribeColors();
       for (const [handle, record] of patchedProjectActionHandles) {
         restoreProjectActionHandle(handle, record);
       }
@@ -9504,7 +9520,6 @@ const FEATURES = {
     const COLOR_STORAGE_KEY = PROJECT_COLOR_STORAGE_KEY;
     const COLOR_EVENT = "codexpp-sidebar-project-colors-changed";
     const PALETTE_CACHE_KEY = "__codexppSidebarProjectPalette";
-    const COLOR_PREFS_CACHE_KEY = "__codexppSidebarProjectColorPrefs";
     const ASIDE_SELECTOR = [
       "aside[data-app-shell-left-panel-appearance]",
       "aside.pointer-events-auto.relative.flex.overflow-hidden",
@@ -9745,14 +9760,7 @@ const FEATURES = {
       return secondaryProjectInfo(thread);
     };
 
-    const readColorPrefs = () => {
-      const stored = api.storage.get(COLOR_STORAGE_KEY, {});
-      const cache = window[COLOR_PREFS_CACHE_KEY];
-      return {
-        ...(cache && typeof cache === "object" && !Array.isArray(cache) ? cache : {}),
-        ...(stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {}),
-      };
-    };
+    const readColorPrefs = () => api.storage.get(COLOR_STORAGE_KEY, {});
 
     colorPrefs = readColorPrefs();
 
@@ -9832,6 +9840,7 @@ const FEATURES = {
       colorPrefs = readColorPrefs();
       scheduleApply(0);
     };
+    const unsubscribeColors = api.projectColors.subscribe(colorEventHandler);
     window.addEventListener(COLOR_EVENT, colorEventHandler);
     apply();
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: [
@@ -9850,6 +9859,7 @@ const FEATURES = {
       disposed = true;
       observer.disconnect();
       if (applyTimer) window.clearTimeout(applyTimer);
+      unsubscribeColors();
       if (colorEventHandler) window.removeEventListener(COLOR_EVENT, colorEventHandler);
       unsubscribeMembership?.();
       activeSidebar?.querySelectorAll(`[${ATTR}="row"]`).forEach((row) => {
@@ -11034,82 +11044,81 @@ function writeFlag(api, id, on) {
     const legacyLoaderKey = `${LEGACY_LOADER_STORAGE_PREFIX}${PROJECT_COLOR_STORAGE_KEY}`;
 
     const readRecord = (key) => {
-      try {
-        const raw = window.localStorage.getItem(key);
-        if (raw == null) return null;
-        const value = JSON.parse(raw);
-        return value && typeof value === "object" && !Array.isArray(value) ? value : null;
-      } catch {
-        return null;
+      const raw = window.localStorage.getItem(key);
+      if (raw == null) return null;
+      const value = JSON.parse(raw);
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        throw new Error("Invalid project color preferences");
       }
+      return value;
     };
 
-    const writeBoth = (value) => {
-      const record = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-      try {
-        const serialized = JSON.stringify(record);
-        window.localStorage.setItem(legacyKey, serialized);
-        window.localStorage.setItem(loaderKey, serialized);
-      } catch {
-        // The delegated storage call below retains the active runtime's behavior.
-      }
-      try {
-        baseStorage.set(PROJECT_COLOR_STORAGE_KEY, record);
-      } catch {
-        // Project coloring remains usable for this renderer through its in-memory cache.
-      }
-      return record;
-    };
-
-    const readAndMigrate = (fallback) => {
+    // An empty current map is an explicit reset. Never merge a stale window
+    // cache or an older namespace back into it, and never write during a read.
+    const readLatest = () => {
+      const current = readRecord(loaderKey);
+      if (current) return current;
       const legacy = readRecord(legacyKey);
-      const loader = readRecord(loaderKey);
-      const legacyLoader = readRecord(legacyLoaderKey);
-      const cache = window.__codexppSidebarProjectColorPrefs;
-      const cached = cache && typeof cache === "object" && !Array.isArray(cache) ? cache : null;
-      let active = null;
-      try {
-        const value = baseStorage.get(PROJECT_COLOR_STORAGE_KEY, null);
-        if (value && typeof value === "object" && !Array.isArray(value)) active = value;
-      } catch {
-        // Direct localStorage reads above are sufficient when the API is unavailable.
-      }
-      const merged = {
-        ...(legacy || {}),
-        ...(legacyLoader || {}),
-        ...(loader || {}),
-        ...(loader ? {} : active || {}),
-        ...(cached || {}),
-      };
-      if (!legacy && !loader && !legacyLoader && !active && !cached) return fallback;
-      return writeBoth(merged);
+      const oldLoader = readRecord(legacyLoaderKey);
+      return { ...legacy, ...oldLoader, ...baseStorage.get(PROJECT_COLOR_STORAGE_KEY, null) };
     };
+
+    const writeColors = (colors) => {
+      const serialized = JSON.stringify(colors);
+      const store = window.localStorage;
+      store.setItem(loaderKey, serialized);
+      if (store.getItem(loaderKey) !== serialized) throw new Error("Project color write not confirmed");
+      try {
+        store.setItem(legacyKey, serialized);
+      } catch {
+        baseApi.log.warn("Could not update the legacy project color copy");
+      }
+      return colors;
+    };
+
+    const projectColors = Object.freeze({
+      update(edit) {
+        const commit = () => {
+          const latest = Object.assign(Object.create(null), readLatest());
+          edit(latest);
+          return writeColors(latest);
+        };
+        // Web Locks serialize concurrent edits across same-origin renderers.
+        // Older hosts still re-read storage immediately before each write.
+        const locks = window.navigator?.locks;
+        return locks?.request ? locks.request(loaderKey, commit) : commit();
+      },
+      subscribe(refresh) {
+        const onStorage = (event) => {
+          if (event.key === loaderKey || event.key === null) refresh();
+        };
+        window.addEventListener("storage", onStorage);
+        return () => window.removeEventListener("storage", onStorage);
+      },
+    });
 
     const storage = Object.freeze({
       get(key, fallback = null) {
-        return String(key) === PROJECT_COLOR_STORAGE_KEY
-          ? readAndMigrate(fallback)
-          : baseStorage.get(key, fallback);
+        if (String(key) !== PROJECT_COLOR_STORAGE_KEY) return baseStorage.get(key, fallback);
+        try {
+          return readLatest();
+        } catch {
+          baseApi.log.warn("Could not read project colors");
+          return fallback;
+        }
       },
       set(key, value) {
         return String(key) === PROJECT_COLOR_STORAGE_KEY
-          ? writeBoth(value)
+          ? writeColors(value)
           : baseStorage.set(key, value);
       },
       delete(key) {
         if (String(key) !== PROJECT_COLOR_STORAGE_KEY) return baseStorage.delete(key);
-        try {
-          window.localStorage.removeItem(legacyKey);
-          window.localStorage.removeItem(loaderKey);
-          window.localStorage.removeItem(legacyLoaderKey);
-        } catch {}
-        try {
-          baseStorage.delete(PROJECT_COLOR_STORAGE_KEY);
-        } catch {}
+        writeColors({});
       },
     });
 
-    return Object.freeze({ ...baseApi, storage });
+    return Object.freeze({ ...baseApi, storage, projectColors });
   }
 
   function installPinnedThreadIconStyle() {
