@@ -8,7 +8,8 @@ These images explain the plugin, not an endorsement by OpenAI. Screenshots refle
 - `sidebar-projects.png`: live sidebar capture; visible names were temporarily replaced with example text and immediately restored. No project or chat data was changed.
 - `settings-overview.png`: actual feature switches, cropped to exclude account and project content.
 - `markdown-preview-math.png`: existing sample-document capture.
-- `usage-example.png`, `thread-actions.png`: explicitly labeled illustrations, not screenshots or real account/conversation data.
+- `usage-example.png` shows the toolbar and compact quota controls rendered in light and dark themes with sample data.
+- `thread-actions.png` illustrates the chat menu using example conversation data.
 
 - `quick-tour.gif`: short slideshow, cover first; screenshots and illustrations retain the qualifications above. It is not a live interaction recording.
 - `projects-demo.png`, `markdown-demo.png`: presentation frames around the corresponding real captures.

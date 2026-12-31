@@ -98,19 +98,3 @@ test('split navigation uses one rail control before profile utilities without a 
   visible=false;
   assert.equal(context.findSlot(),null);
 });
-test('compact usage hover shows reset day and time instead of the remaining percentage', () => {
-  const left={},right={};
-  const context=vm.createContext({compact:true,zh:true,kind:'weekly',left,isApiSnapshot:()=>false,
-    applyValueState:()=>{left.textContent='每周';right.textContent='40%';},entryFor:s=>s.weekly,
-    setText:(node,text)=>{node.textContent=text;},setClass:()=>{},singleRightSpan:()=>right});
-  vm.runInContext(source.slice(source.indexOf('  const applyHoverState = (snap) => {'),source.indexOf('  // Bind hover with a snapshot getter'))+'\nglobalThis.hover=applyHoverState;',context);
-  context.hover({weekly:{resetAt:'周四16:49'}});
-  assert.equal(left.textContent,'周四');
-  assert.equal(right.textContent,'16:49');
-  context.hover({weekly:{resetAt:'Thu, 4:49 PM'}});
-  assert.equal(left.textContent,'Thu PM');
-  assert.equal(right.textContent,'4:49');
-  context.hover({weekly:{resetAt:null}});
-  assert.equal(left.textContent,'重置');
-  assert.equal(right.textContent,'—');
-});

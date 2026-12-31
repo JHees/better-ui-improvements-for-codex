@@ -4,7 +4,7 @@
 
 **面向 Codex Script Loader 的界面与工作流增强插件。**
 
-[![Version](https://img.shields.io/badge/version-1.5.12-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
+[![Version](https://img.shields.io/badge/version-1.5.13-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Runtime](https://img.shields.io/badge/runtime-Codex%20Script%20Loader-111827)](https://github.com/JHees/codex-script-loader)
 [![Mode](https://img.shields.io/badge/mode-renderer--only-7c3aed)](#兼容性)
@@ -19,9 +19,9 @@
 
 [下载安装包](https://github.com/JHees/better-ui-improvements-for-codex/releases/latest) · [安装步骤](#安装) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
-Better UI Imropvement 1.5.12 是适用于 [Codex Script Loader](https://github.com/JHees/codex-script-loader) 的 renderer-only 插件。它将项目化侧栏、真实额度显示、Markdown 预览增强、会话标题生成、Markdown 导出和永久删除以及独立设置面板整合为一个可直接安装的脚本。
+Better UI Imropvement 1.5.13 是适用于 [Codex Script Loader](https://github.com/JHees/codex-script-loader) 的 renderer-only 插件。它将项目化侧栏、真实额度显示、Markdown 预览增强、会话标题生成、Markdown 导出和永久删除以及独立设置面板整合为一个可直接安装的脚本。
 
-1.5.12 为设置页、配色编辑器和提示信息补齐了英语支持，界面语言跟随 Loader 的选择。[版本说明](docs/RELEASE-1.5.12.md)
+1.5.13 将横排和窄侧栏的额度控件改为[图标加数字](#额度数据规则)，悬停可查看重置时间。[版本说明](docs/RELEASE-1.5.13.md)
 
 ## 功能亮点
 
@@ -130,16 +130,15 @@ Better UI Imropvement 1.5.12 是适用于 [Codex Script Loader](https://github.c
 
 ## 额度数据规则
 
-![额度视图与主题功能示意](docs/images/usage-example.png)
+![明暗主题下横排和窄侧栏的额度控件，依次展示时钟、日历、硬币、低额度提醒和 API 模式](docs/images/usage-example.png)
 
-上图是说明用的卡片排版，数值为示例，不是实际侧栏布局或账号额度。
+从左到右依次是 5 小时额度、每周额度、剩余点数、每周额度不足和 API 模式。明暗主题各展示两种布局，上排为横向工具栏，下排为窄侧栏。图中使用示例数据，实际控件每次显示一项。
 
-- 控件等待当前布局的目标位置就绪后直接显示，不再先显示在旧版临时位置；仍支持旧版底栏控件布局。
-- **设置 → Script-Loader → 界面增强 → 额度** 提供独立的明暗主题按钮开关。关闭额度显示后按钮仍可使用，与紧凑额度控件共用悬停样式，并保存 Codex 原生外观偏好。
-
+- 点击可切换视图，悬停在百分比上可查看本地重置时间。时间采用 24 小时制，每周额度还会显示英文星期缩写，例如 `Wed 16:49`。
+- 剩余额度低于 15% 时显示红色提醒。悬停在点数上时，余额保持可见。
+- 明暗主题按钮与额度控件可以单独开关，位置在 **设置 → Script-Loader → 界面增强 → 侧栏**。
 - 启动后不会把保存的旧额度快照当作当前数据展示。
 - 只接受当前 `/wham/usage` 返回的主账户数据；不会使用旧快照、renderer 事件或页面文本作为额度来源。
-- 5 小时和 Weekly 显示剩余百分比，悬停可查看重置时间。
 - 额度控件只读取主账户 `rate_limit`；`additional_rate_limits`（例如 GPT-5.3 Codex 专属额度）不会被合并进主账户额度。
 - 只有真实收到 Credit 数据时才显示点数。
 - API 或纯 API provider 显示 `API`，不会伪造 ChatGPT 官方额度。

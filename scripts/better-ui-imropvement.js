@@ -19,7 +19,7 @@
   "use strict";
 
   const INSTALL_KEY = "__betterUiImropvement";
-  const VERSION = "1.5.12";
+  const VERSION = "1.5.13";
   const PINNED_THREAD_ICON_STYLE_ID = "better-ui-imropvement-ui-pinned-thread-icon-style";
   const PROJECT_COLOR_STORAGE_KEY = "sidebar-project-backgrounds:colors";
   const LEGACY_STORAGE_PREFIX = "better-ui-imropvement-ui-improvements:";
@@ -5217,8 +5217,7 @@ const FEATURES = {
      *     points:   {label,value} | null,
      *     at:number }
      * `pct` is REMAINING (Codex displays remaining %, e.g. "100%").
-     * `resetAt` is whatever Codex shows verbatim (typically "HH:MM",
-     * or "Wed, HH:MM" for weekly API data).
+     * `resetAt` uses local 24-hour time, with a short weekday for weekly data.
      */
     // Quota values are account-scoped and must come from the current
     // `/wham/usage` response. Do not render a previous snapshot at startup.
@@ -5731,14 +5730,14 @@ const FEATURES = {
     };
 
     const formatResetAt = (epochSeconds, includeDay = false) => {
+      if (epochSeconds == null || epochSeconds === "") return null;
       const seconds = Number(epochSeconds);
       if (!Number.isFinite(seconds)) return null;
       const date = new Date(seconds * 1000);
       if (!Number.isFinite(date.getTime())) return null;
-      return date.toLocaleTimeString(isUiChinese() ? "zh-CN" : "en", {
+      return date.toLocaleTimeString("en-GB", {
         ...(includeDay ? { weekday: "short" } : {}),
-        hour: "numeric",
-        minute: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
       });
     };
 
@@ -10250,20 +10249,20 @@ function formatCreditAmount(value) {
   return Number.isFinite(numeric) ? numeric.toFixed(1) : text;
 }
 
-/**
- * Render a single rotating usage box. Click toggles between 5h, Weekly, and points;
- * hover replaces the content with "Resets: HH:MM" for 5h or a points value for
- * "Resets: Wed, HH:MM" for weekly. The currently-selected kind is persisted
- * to storage so it survives reloads.
- *
- * The returned element exposes `_refresh(snapshot)` so callers can update
- * values in place without unmount/remount.
- */
 function styleSidebarControl(button) {
   button.className = "cursor-interaction rounded-lg bg-token-foreground/5 text-token-text-primary hover:bg-primary-ghost-hover transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring";
   button.style.cssText = "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:36px;height:40px;padding:3px 0;border:0;line-height:1.2;flex:none";
 }
 
+// Fixed artwork only. Quota values and account data always use textContent.
+const USAGE_ICONS = {
+  "5h": '<circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l2.25 3.5"/>',
+  weekly: '<rect x="2.75" y="4.25" width="14.5" height="13" rx="2.5"/><path d="M6.25 2.5V6m7.5-3.5V6M3 8.25h14M8.25 11h3.5l-2.1 4"/>',
+  points: '<circle cx="12.25" cy="12.25" r="5.75"/><path d="M12.25 10v4.5M5 12.8a5.75 5.75 0 1 1 7.8-7.8"/>',
+  reset: '<path d="M3 8a7.25 7.25 0 1 1 .75 5M3 3.5V8h4.5"/>',
+};
+
+// Click cycles the saved quota period. Hover shows its next reset without changing selection.
 function renderUsageBox(api, snapshot, compact = false) {
   const zh = isUiChinese();
   const BASE_ORDER = ["5h", "weekly"];
@@ -10285,9 +10284,9 @@ function renderUsageBox(api, snapshot, compact = false) {
 
   const btn = document.createElement("button");
   btn.type = "button";
-  // Keep alignment consistent with the row that hosted the upgrade pill.
+  // Leave enough room for the widest short reset label (Wed 00:00).
   btn.className =
-    "flex w-auto min-w-0 shrink-0 items-center justify-between gap-2 rounded-md border border-token-border " +
+    "flex w-auto min-w-0 shrink-0 items-center justify-center gap-1 rounded-md border border-token-border " +
     "px-2 py-1 text-xs cursor-interaction transition-colors " +
     "hover:bg-token-foreground/10";
 
@@ -10303,6 +10302,19 @@ function renderUsageBox(api, snapshot, compact = false) {
   }
 
   btn.append(left, right);
+  const showIcon = (name) => {
+    if (left.dataset.usageIcon === name) return;
+    btn.style.gap = compact ? "2px" : "6px";
+    left.dataset.usageIcon = name;
+    left.className = "flex shrink-0 items-center justify-center";
+    left.innerHTML = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${USAGE_ICONS[name]}</svg>`;
+  };
+  const showLabel = (text) => {
+    btn.style.gap = compact ? "1px" : "4px";
+    delete left.dataset.usageIcon;
+    left.className = "truncate";
+    setText(left, text);
+  };
 
   const setText = (node, text) => {
     if (node.textContent !== text) node.textContent = text;
@@ -10334,8 +10346,8 @@ function renderUsageBox(api, snapshot, compact = false) {
     if (isApiSnapshot(snap)) {
       btn.classList.remove("bg-token-charts-red/10", "text-token-charts-red");
       btn.classList.add("bg-token-foreground/5", "text-token-text-primary");
-      setText(left, "API");
-      setClass(left, "truncate");
+      btn.classList.remove("text-danger");
+      showLabel("API");
       right.replaceChildren();
       btn.title = "API";
       btn.setAttribute("aria-label", "API");
@@ -10352,46 +10364,29 @@ function renderUsageBox(api, snapshot, compact = false) {
     btn.classList.toggle("text-token-text-primary", !lowEnergy);
     if (compact) btn.classList.toggle("text-danger", lowEnergy);
 
-    setText(
-      left,
-      compact ? (kind === "5h" ? "5h" : kind === "weekly" ? (zh ? "每周" : "Week") : (zh ? "点数" : "Credit"))
-        : kind === "5h" ? "5h" : kind === "weekly" ? (zh ? "每周" : "Weekly") : (zh ? "点数" : "Credit"),
-    );
+    const value = kind === "points" ? formatCreditAmount(entry?.value) || "—"
+      : remaining == null ? "—" : `${remaining}%`;
+    const label = kind === "5h" ? (zh ? "5 小时剩余额度" : "5-hour remaining")
+      : kind === "weekly" ? (zh ? "每周剩余额度" : "Weekly remaining") : (zh ? "剩余点数" : "Credits");
+    const reset = kind === "points" ? "" : ` · ${zh ? "重置" : "Resets"}: ${entry?.resetAt || "—"}`;
+    btn.title = `${label}: ${value}${reset}\n${zh ? "点击切换额度类型" : "Click to switch usage type"}`;
+    btn.setAttribute("aria-label", btn.title);
 
+    showIcon(kind);
     const pctEl = singleRightSpan();
-    setText(
-      pctEl,
-      kind === "points"
-        ? formatCreditAmount(entry?.value) || "—"
-        : remaining == null
-          ? "—"
-          : `${remaining}%`,
-    );
+    const unlimited = kind === "points" && (value === "无限" || value === "Unlimited");
+    setText(pctEl, unlimited ? "∞" : value);
     setClass(pctEl, lowEnergy ? "font-medium" : "text-token-text-secondary");
-    if (compact) {
-      const label = kind === "5h" ? (zh ? "5 小时额度" : "5-hour usage") : kind === "weekly" ? (zh ? "每周额度" : "Weekly usage") : "Credit";
-      btn.title = `${label}: ${pctEl.textContent}${kind !== "points" ? ` · ${zh ? "重置" : "Resets"}: ${entry?.resetAt || "—"}` : ""}\n${zh ? "点击切换额度类型" : "Click to switch usage type"}`;
-      btn.setAttribute("aria-label", btn.title);
-    }
+    if (compact) pctEl.style.fontSize = value.length > 5 && !unlimited ? "9px" : "";
   };
 
-  /** Replace the entire box content with the reset label. */
   const applyHoverState = (snap) => {
-    if (isApiSnapshot(snap)) {
-      applyValueState(snap);
-      return;
-    }
-    const entry = entryFor(snap, kind);
-    if (kind === "points") {
-      // Credit is a stable balance value; hovering it must not replace the label.
-      applyValueState(snap);
-      return;
-    }
-    const reset = entry?.resetAt || "—";
-    const parts = compact ? reset.match(/^(.*?)(\d{1,2}:\d{2})(.*)$/u) : null;
+    if (isApiSnapshot(snap) || kind === "points") return;
+    const reset = entryFor(snap, kind)?.resetAt || "—";
+    const parts = reset.match(/^(.*?)(\d{1,2}:\d{2})(.*)$/u);
     const day = parts ? `${parts[1].replace(/[,，]/g, "").trim()} ${parts[3].trim()}`.trim() : "";
-    setText(left, compact ? day || (zh ? "重置" : "Reset") : (zh ? "重置" : "Resets:"));
-    setClass(left, "truncate text-token-text-secondary");
+    if (day) showLabel(day);
+    else showIcon("reset");
     const t = singleRightSpan();
     setClass(t, "tabular-nums");
     setText(t, parts ? parts[2] : reset);
@@ -10410,7 +10405,6 @@ function renderUsageBox(api, snapshot, compact = false) {
   });
   btn.addEventListener("mouseleave", () => {
     suppressHover = false;
-    setClass(left, "truncate");
     applyValueState(currentSnap);
   });
   btn.addEventListener("click", (e) => {
@@ -10422,7 +10416,6 @@ function renderUsageBox(api, snapshot, compact = false) {
     // Per the design: clicking shows the OTHER kind's value, even if the
     // cursor is still over the box.
     suppressHover = true;
-    setClass(left, "truncate");
     applyValueState(currentSnap);
   });
 
@@ -10435,8 +10428,8 @@ function renderUsageBox(api, snapshot, compact = false) {
     if (next === currentSnap) return;
     currentSnap = next;
     syncOrder(next);
+    applyValueState(currentSnap);
     if (btn.matches(":hover") && !suppressHover) applyHoverState(currentSnap);
-    else applyValueState(currentSnap);
   };
 
   return btn;

@@ -4,7 +4,7 @@
 
 **Interface and workflow improvements for Codex Script Loader.**
 
-[![Version](https://img.shields.io/badge/version-1.5.12-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
+[![Version](https://img.shields.io/badge/version-1.5.13-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Runtime](https://img.shields.io/badge/runtime-Codex%20Script%20Loader-111827)](https://github.com/JHees/codex-script-loader)
 [![Mode](https://img.shields.io/badge/mode-renderer--only-7c3aed)](#compatibility)
@@ -19,9 +19,9 @@
 
 [Download](https://github.com/JHees/better-ui-improvements-for-codex/releases/latest) · [Install](#install) · [Contribute](CONTRIBUTING.md)
 
-Better UI Imropvement 1.5.12 is a renderer-only plugin for [Codex Script Loader](https://github.com/JHees/codex-script-loader). It brings project-aware sidebar styling, reliable quota display, focused formula and local-image preview support, title regeneration, Markdown export and permanent deletion, and a dedicated settings page into one installable script.
+Better UI Imropvement 1.5.13 is a renderer-only plugin for [Codex Script Loader](https://github.com/JHees/codex-script-loader). It brings project-aware sidebar styling, reliable quota display, focused formula and local-image preview support, title regeneration, Markdown export and permanent deletion, and a dedicated settings page into one installable script.
 
-Version 1.5.12 adds English throughout the settings page and follows the interface language selected in Loader. [Release notes](docs/RELEASE-1.5.12.md)
+Version 1.5.13 shows [usage icons and balances](#usage-data-behavior) in both sidebar layouts. [Release notes](docs/RELEASE-1.5.13.md)
 
 ## Highlights
 
@@ -130,16 +130,15 @@ Current Codex builds own conversation discovery, grouping, and pagination. Bette
 
 ## Usage-data behavior
 
-![Usage and theme controls — illustrative values](docs/images/usage-example.png)
+![Light and dark toolbar and compact sidebar previews showing a clock, calendar, coins, a low balance and API mode](docs/images/usage-example.png)
 
-The cards above are explanatory illustrations, not the actual sidebar layout; usage values are examples, not account data.
+From left to right, the examples show five-hour usage, weekly usage, credits, a low weekly balance and API mode. Each theme shows the horizontal toolbar above the compact sidebar layout. The widget displays one view at a time.
 
-- The widget waits for the current layout's anchor before appearing, without first mounting in a temporary legacy position. Legacy bottom controls remain supported.
-- **Settings → Script-Loader → UI Improvements → Usage** includes an independent app theme button switch. The button stays available with usage disabled and uses the same hover styling as the compact usage control. It saves Codex's native appearance preference.
-
+- Click to switch views. Hover over a percentage to see the local reset time in 24-hour format. Weekly resets include a short weekday, such as `Wed 16:49`.
+- Remaining usage below 15% appears in red. Hovering over credits keeps the balance visible.
+- The light and dark mode toggle works independently of the usage widget. Find both under **Settings → Script-Loader → Interface enhancements → Sidebar**.
 - Saved quota snapshots are not presented as fresh data after startup.
 - The widget accepts only current main-account data from `/wham/usage`; persisted snapshots, renderer events, and page text are not used as quota sources.
-- Five-hour and weekly views show remaining percentage and reset-time tooltips.
 - The quota control reads only the main account `rate_limit`; `additional_rate_limits` such as GPT-5.3 Codex-specific limits are excluded.
 - Credit appears only when actual credit data is available.
 - API or pure-API providers show `API`; Better UI Imropvement does not fabricate ChatGPT quota values.
