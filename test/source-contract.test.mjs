@@ -13,7 +13,7 @@ const releaseWorkflow = await readFile(path.join(repositoryRoot, ".github/workfl
 test("repository owns a self-contained Loader package contract", () => {
   assert.equal(manifest.id, "io.github.jhees.better-ui-imropvement");
   assert.equal(manifest.name, "Better UI Imropvement");
-  assert.equal(manifest.version, "1.5.10");
+  assert.equal(manifest.version, "1.5.11");
   assert.equal(manifest.lifecycleGlobal, "__betterUiImropvement");
   assert.equal(manifest.settings.mode, "page");
   assert.deepEqual(manifest.permissions, ["dom", "local-storage", "settings"]);
@@ -105,6 +105,9 @@ test("current Codex thread menu factories remain discoverable", () => {
   const legacyCodexFactory =
     "()=>['rename-thread','archive-thread','move-thread-to-project','copy-thread-actions']";
 
+  const deferred = 'e=>{let m=menu({sidebarThreadKey:k,onRename:r,onArchive:a,isRowMenu:"row-actions"===e});return{updates:m.updates,read:()=>m.read()}}';
+  assert.equal(isThreadMenuFactorySource(deferred), true);
+  assert.equal(isThreadMenuFactorySource(deferred.replace("sidebarThreadKey", "taskKey")), false);
   assert.equal(isThreadMenuFactorySource(currentCodexFactory), true);
   assert.equal(isThreadMenuFactorySource(legacyCodexFactory), true);
   assert.equal(isThreadMenuFactorySource("() => ['archive-thread']"), false);

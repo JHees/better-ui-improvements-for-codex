@@ -112,7 +112,7 @@ test("deeper native menus extend deferred reads without starting updates or chan
   let reads = 0;
   const menu = { updates, read() { assert.equal(this, menu); return { reads: ++reads }; } };
   const { row, state } = makeRow(function native() { /* native-menu */ return menu; });
-  for (let depth = 0; depth < 24; depth++) row.fiber = { return: row.fiber };
+  for (let depth = 0; depth < 48; depth++) row.fiber = { return: row.fiber };
   const harness = makeHarness({ rows: [row] });
   harness.menu.patchMenus();
   for (const channel of ["context-menu", "row-actions"]) {
@@ -219,4 +219,10 @@ test("an externally replaced update function survives cleanup and a later enable
   harness.menu.patchMenus();
   assert.equal(state.update, externalUpdate);
   assert.equal(callback.call({}, "after-cleanup").version, "fresh-after-enable");
+});
+
+test("sidebar discovery stops before unrelated outer menus", () => {
+  const { row } = makeRow(makeNative("outer", []));
+  row.fiber = { type: "aside", return: row.fiber };
+  assert.equal(makeHarness().menu.threadMenuRefFor(row), null);
 });

@@ -42,6 +42,10 @@ test('new sidebar rows use their bound native conversation ID after persistence'
   const find = vm.runInNewContext(`${constants}\n${functions}\nthreadContextFor`, { HTMLElement: Row, reactFiberFor: node => node.fiber });
   assert.equal(find(row)?.threadId, id);
   assert.equal(find(row)?.threadKey, `local:${id}`);
+  row.fiber.memoizedProps = { hostId: 'local', conversationId: id, sidebarThreadKey: key };
+  assert.equal(find(row)?.threadId, id);
+  row.fiber.memoizedProps.sidebarThreadKey = 'local:other';
+  assert.equal(find(row), null);
   // A temporary UI UUID is not an App Server thread ID without the native mapping.
   for (const overrides of [{ conversationId: undefined }, { hostId: 'remote' }, { dataAttributes: {} }, { isEphemeral: true }, { isAeonThread: true }]) {
     row.fiber.memoizedProps = { ...props, ...overrides };

@@ -4,7 +4,7 @@
 
 **面向 Codex Script Loader 的界面与工作流增强插件。**
 
-[![Version](https://img.shields.io/badge/version-1.5.10-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
+[![Version](https://img.shields.io/badge/version-1.5.11-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Runtime](https://img.shields.io/badge/runtime-Codex%20Script%20Loader-111827)](https://github.com/JHees/codex-script-loader)
 [![Mode](https://img.shields.io/badge/mode-renderer--only-7c3aed)](#兼容性)
@@ -19,9 +19,9 @@
 
 [下载安装包](https://github.com/JHees/better-ui-improvements-for-codex/releases/latest) · [安装步骤](#安装) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
-Better UI Imropvement 1.5.10 是适用于 [Codex Script Loader](https://github.com/JHees/codex-script-loader) 的 renderer-only 插件。它将项目化侧栏、真实额度显示、Markdown 预览增强、压缩上下文标题生成、原生会话导出和永久删除以及独立设置面板整合为一个可直接安装的脚本。
+Better UI Imropvement 1.5.11 是适用于 [Codex Script Loader](https://github.com/JHees/codex-script-loader) 的 renderer-only 插件。它将项目化侧栏、真实额度显示、Markdown 预览增强、会话标题生成、Markdown 导出和永久删除以及独立设置面板整合为一个可直接安装的脚本。
 
-1.5.10 支持在共享本地存储的窗口之间同步项目配色，并在配色保存失败时提示重试。[版本说明](docs/RELEASE-1.5.10.md)
+1.5.11 恢复了侧栏右键菜单中的**重新生成标题**和**导出 Markdown**，并解决了 Windows 版 Codex 26.1218.14179.0 下本地 OpenAI 会话自动起名失败的问题。[版本说明](docs/RELEASE-1.5.11.md)
 
 ## 功能亮点
 
@@ -31,7 +31,7 @@ Better UI Imropvement 1.5.10 是适用于 [Codex Script Loader](https://github.c
 | 额度 | 真实的 5 小时与 Weekly 额度、可选 Credit、重置时间提示和明确的 `API` 模式。 |
 | 历史会话 | 普通会话和项目会话都交由 Codex 原生的独立分页范围管理。 |
 | Markdown | 为 `.md` 预览补充 KaTeX 公式与本地/相对图片，表格、链接和排版继续使用 Codex 原生能力。 |
-| 会话操作 | 在 Codex 自带会话右键菜单中增加压缩上下文标题重新生成、Markdown 导出和确认式永久删除，同时保留原生项目移动。 |
+| 会话操作 | 在 Codex 自带会话右键菜单中增加标题重新生成、Markdown 导出和确认式永久删除，同时保留原生项目移动。 |
 | 设置 | 独立 Better UI Imropvement 设置页，集中管理功能开关。 |
 | 降低干扰 | 隐藏 Codex 额度耗尽提示和 Plus/Pro 升级提示，同时保留输入框和 Codex 软件更新提示。 |
 
@@ -64,11 +64,11 @@ Better UI Imropvement 1.5.10 是适用于 [Codex Script Loader](https://github.c
 | 隐藏 Plus/Pro 升级提示 | 开启 | 稳定；保留 Codex 软件更新提示 |
 | 公式与本地图片预览 | 开启 | 对 `.md` 和 `.markdown` 预览稳定可用；不接管原生表格 |
 | 斜杠菜单优化 | 开启 | 稳定 |
-| 会话标题重新生成 | 开启 | 本地非临时会话；在临时分支压缩完整上下文后使用所选模型（默认 GPT-5.4-Mini） |
+| 会话标题重新生成 | 开启 | 本地非临时会话；优先使用 Codex 原生标题建议 |
 | 会话 Markdown 导出 | 开启 | 本地非临时会话；直接使用 Codex 原生 App Server |
 | 会话永久删除 | 开启 | 本地非临时会话；不可恢复且必须明确确认 |
 
-所有功能开关都位于 **Codex 设置 → Script-Loader → 界面增强**。设置保存在本地，重新加载脚本不会覆盖用户选择。1.4.11 恢复了通过 Codex renderer HTTP 服务获取额度，并隐藏了置顶会话行中重复出现的前置会话图标。插件声明的设置页继续复用当前 Codex 设置页的布局、字体、卡片、控件和滚动容器。标题生成继续使用 system 来源的临时工作分支，只接受本次新增且已完成的原生压缩 turn，并只屏蔽精确匹配临时分支的完成通知。Markdown 表格、链接和排版仍交由 Codex 原生预览，项目颜色偏好会从旧版 Codex++ 存储命名空间迁移到 Script Loader 命名空间。
+所有功能开关都位于 **Codex 设置 → Script-Loader → 界面增强**。设置保存在本地，重新加载脚本不会覆盖用户选择。1.4.11 恢复了通过 Codex renderer HTTP 服务获取额度，并隐藏了置顶会话行中重复出现的前置会话图标。插件声明的设置页继续复用当前 Codex 设置页的布局、字体、卡片、控件和滚动容器。Markdown 表格、链接和排版仍交由 Codex 原生预览，项目颜色偏好会从旧版 Codex++ 存储命名空间迁移到 Script Loader 命名空间。
 
 </details>
 
@@ -98,9 +98,9 @@ Better UI Imropvement 1.5.10 是适用于 [Codex Script Loader](https://github.c
 
 
 - **移动到项目**和**移出项目**继续使用 Codex 原生实现，Better UI Imropvement 不重复添加或替换。
-- **标题生成默认模型**位于标题重新生成开关下方。插件每次启动或热重载都会读取 Codex 的可见模型列表，并在本地保存选择。支持时优先使用 `low` 推理强度，否则使用模型声明的默认强度。选择仅影响压缩后的标题生成。读取失败时可以重试；已保存模型不可用时会保留偏好并提示重新选择。
-- **重新生成标题**会创建 system 来源的临时工作分支，在该分支上触发 Codex 原生压缩，再让所选模型（初始默认 `gpt-5.4-mini`） 在同一压缩上下文中生成结构化标题；结束后永久删除工作分支，原会话不会被压缩或追加消息。
-- **导出 Markdown**位于原生分享和复制操作附近，按时间顺序导出用户与助手文本，并保留本地图片路径标记；系统/开发者上下文、推理和工具载荷不会写入文件。
+- **重新生成标题**位于原生“重命名”下方。它调用 Codex 重命名输入框的标题建议，直接更新空闲会话的标题。如果 Codex 的最近消息缓存为空，插件会从本地保存的会话中读取最近的用户消息。生成过程中如果你手动改名，插件会保留你的修改。
+- **备用模型**用于本地 OpenAI 会话。新会话自动起名或侧栏请求标题建议时，如果原生服务返回空标题，插件会把原生标题提示词交给所选模型，在无工具的临时会话中生成标题。在已确认存在[标题生成故障](https://github.com/openai/codex/issues/71532)的 Windows 构建中，插件直接用备用模型，其他构建优先调用原生服务。备用生成会使用一次模型请求。关闭“会话标题重新生成”可停用此功能。插件不会批量修改已有会话，旧标题可通过右键菜单逐个重新生成。缺少原生建议接口的旧版 Codex 仍使用临时分支压缩方式。
+- **导出 Markdown**位于原生分享和复制操作附近。它从 Codex 原生接口读取所选会话，按时间顺序将用户与助手文本及本地图片路径标记保存为 `.md` 文件，不改动剪贴板。系统和开发者上下文、推理及工具载荷不会写入文件。
 - **永久删除**使用 Codex 原生确认窗口和删除接口。确认后立即关闭窗口，在后台删除并显示进度；请求完成后才提示成功。已有原生删除菜单项时使用同一流程，不重复添加。删除包含子代理会话，且无法撤销。原生确认窗口不可用时，插件提示错误，不执行删除。
 - 三项功能各有独立开关。任一功能启用时，会隐藏 Codex++ 旧的行内“更多/删除”按钮，但不会影响 Codex 原生的置顶和归档按钮。
 - 三项功能直接调用本地 Codex App Server，不依赖 Codex++ 会话删除 bridge 或 helper 服务。

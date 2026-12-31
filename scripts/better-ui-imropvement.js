@@ -19,7 +19,7 @@
   "use strict";
 
   const INSTALL_KEY = "__betterUiImropvement";
-  const VERSION = "1.5.10";
+  const VERSION = "1.5.11";
   const PINNED_THREAD_ICON_STYLE_ID = "better-ui-imropvement-ui-pinned-thread-icon-style";
   const PROJECT_COLOR_STORAGE_KEY = "sidebar-project-backgrounds:colors";
   const LEGACY_STORAGE_PREFIX = "better-ui-imropvement-ui-improvements:";
@@ -107,8 +107,8 @@
     {
       id: "thread-title-regeneration",
       title: "会话标题重新生成",
-      hint: "先在临时分支压缩会话，再生成标题；原会话内容不变。",
-      detail: "在临时分支中压缩完整会话，再由所选模型根据压缩上下文重新生成标题。",
+      hint: "原生起名不可用时，用备用模型为本地新会话和手动重命名生成标题。",
+      detail: "已知原生服务异常或返回空标题时，用备用模型处理 Codex 的标题请求。临时会话不使用工具，不会给原会话追加消息。",
       defaultEnabled: true,
       status: "本地普通会话可用；不会修改原会话上下文",
     },
@@ -598,6 +598,10 @@ function createSessionThreadActionsManager() {
   function isThreadMenuFactorySource(sourceText) {
     const value = String(sourceText || "");
     if (LEGACY_MENU_SOURCE_MARKERS.every((marker) => value.includes(marker))) return true;
+    // Newer builds delegate the sidebar options and share one deferred factory across both triggers.
+    if (value.includes("sidebarThreadKey:") && value.includes("row-actions") &&
+        value.includes("onRename:") && value.includes("onArchive:") &&
+        value.includes("updates:") && value.includes("read:")) return true;
     const targetsSidebar = value.includes("surface:`sidebar`") ||
       value.includes('surface:"sidebar"') || value.includes("surface:'sidebar'");
     return targetsSidebar &&
@@ -652,7 +656,7 @@ function createSessionThreadActionsManager() {
         titleUnchanged: "无变化 · {title}",
         titleChanged: "未覆盖 · {title} 已被修改",
         titleError: "失败 · {title}：{error}",
-        titleUnavailable: "所选模型未返回可用标题",
+        titleUnavailable: "未生成可用标题",
         compactionFailed: "临时会话压缩失败",
         busyThread: "请等待会话完成后再重新生成标题",
         exporting: "正在导出会话…",
@@ -674,7 +678,7 @@ function createSessionThreadActionsManager() {
         titleUnchanged: "Unchanged · {title}",
         titleChanged: "Not overwritten · {title} changed",
         titleError: "Failed · {title}: {error}",
-        titleUnavailable: "The selected model did not return a usable title",
+        titleUnavailable: "No usable title was generated",
         compactionFailed: "The temporary chat could not be compacted",
         busyThread: "Wait for the chat to finish before regenerating its title",
         exporting: "Exporting chat…",
@@ -924,7 +928,8 @@ function createSessionThreadActionsManager() {
         // Persisted chats can retain their optimistic sidebar key until remount.
         if (!threadId && threadKey.startsWith("local:client-new-thread:") &&
             props?.hostId === hostId &&
-            props?.dataAttributes?.["data-app-action-sidebar-thread-id"] === threadKey) {
+            (props?.dataAttributes?.["data-app-action-sidebar-thread-id"] === threadKey ||
+             props?.sidebarThreadKey === threadKey)) {
           threadId = localThreadIdFromKey(props.conversationId);
         }
       }
@@ -969,15 +974,16 @@ function createSessionThreadActionsManager() {
   }
 
   function threadMenuRefFor(row) {
-    const fibers = [];
-    for (let fiber = reactFiberFor(row), depth = 0; fiber && depth < 40; depth += 1, fiber = fiber.return) {
-      fibers.push(fiber, fiber.alternate);
-    }
+    // Wrapper depth varies with layout and menu state. Stop at the sidebar boundary.
     const visited = new Set();
-    for (const fiber of fibers) {
-      if (!fiber || visited.has(fiber)) continue;
+    for (let fiber = reactFiberFor(row); fiber && fiber.type !== "aside" && !visited.has(fiber); fiber = fiber.return) {
       visited.add(fiber);
-      let hook = fiber.memoizedState;
+      const ref = findMenuRef(fiber.memoizedState) || findMenuRef(fiber.alternate?.memoizedState);
+      if (ref) return ref;
+    }
+    return null;
+
+    function findMenuRef(hook) {
       for (let index = 0; hook && index < 256; index += 1, hook = hook.next) {
         const ref = hook.memoizedState;
         // Codex 26.1021 keeps the shared menu factory in an updateable callback, not ref.current.
@@ -1003,8 +1009,8 @@ function createSessionThreadActionsManager() {
         } catch {}
         if (isThreadMenuFactorySource(source)) return ref;
       }
+      return null;
     }
-    return null;
   }
 
   function restoreMenuRef(ref, record) {
@@ -1041,6 +1047,7 @@ function createSessionThreadActionsManager() {
         id: EXPORT_ITEM_ID,
         icon: EXPORT_ICON,
         message: nativeMessage("exportMarkdown", text.export),
+        enabled: !inFlight.has(`${SESSION_ACTION_EXPORT}:${context.threadKey}`),
         onSelect: () => void exportThread(context),
       };
       const copyIndex = next.findIndex((item) =>
@@ -1465,21 +1472,25 @@ function createSessionThreadActionsManager() {
   async function saveMarkdown(filename, markdown) {
     const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
     if (typeof window.showSaveFilePicker === "function") {
+      let handle;
       try {
-        const handle = await window.showSaveFilePicker({
+        handle = await window.showSaveFilePicker({
           suggestedName: filename,
           types: [{
             description: "Markdown",
             accept: { "text/markdown": [".md"] },
           }],
         });
+      } catch (error) {
+        if (error?.name === "AbortError") return false;
+        // A native context menu or a long history read can expire transient activation.
+        if (error?.name !== "SecurityError") throw error;
+      }
+      if (handle) {
         const writable = await handle.createWritable();
         await writable.write(blob);
         await writable.close();
         return true;
-      } catch (error) {
-        if (error?.name === "AbortError") return false;
-        throw error;
       }
     }
     const url = URL.createObjectURL(blob);
@@ -1773,7 +1784,7 @@ function createSessionThreadActionsManager() {
     return watch;
   }
 
-  function titleFromTurn(turn) {
+  function titleMetadataFromTurn(turn) {
     const items = Array.isArray(turn?.items) ? turn.items : [];
     for (let index = items.length - 1; index >= 0; index -= 1) {
       const item = items[index];
@@ -1783,10 +1794,14 @@ function createSessionThreadActionsManager() {
       try {
         const parsed = JSON.parse(text);
         const title = oneLine(parsed?.title).slice(0, 36).trimEnd();
-        if (title) return title;
+        if (title) return { title, description: oneLine(parsed.description).slice(0, 100) };
       } catch {}
     }
-    return "";
+    return null;
+  }
+
+  function titleFromTurn(turn) {
+    return titleMetadataFromTurn(turn)?.title || "";
   }
 
   async function discardTitleWorkingThread(client, threadId) {
@@ -1838,7 +1853,160 @@ function createSessionThreadActionsManager() {
     return { thread, threadId };
   }
 
-  async function regenerateThreadTitle(context) {
+  function withTitleFallback(services, fallback) {
+    const native = services.threadMetadataGeneration;
+    // In this Windows build the main process creates and reads a prompt with two
+    // different private-field classes (openai/codex#71055). Retest native on updates.
+    const build = globalThis.electronBridge?.sentryInitOptions;
+    const brokenReader = build?.appVersion === "26.1218.102019" &&
+      String(build.buildNumber) === "49173" && build.buildFlavor === "prod";
+    // Keep Codex's own prompt, provisional-title check and writeback for new chats.
+    async function generateTitle(request) {
+      if (request?.hostId !== "local" || request.modelProvider !== "openai" ||
+          request.serviceName || !Array.isArray(request.readOnlyAppToolAllowlist) ||
+          services.threadMetadataGeneration !== wrapped) return native.generateTitle(request);
+      const result = brokenReader ? null : await native.generateTitle(request);
+      if (result?.title?.trim() || services.threadMetadataGeneration !== wrapped) return result;
+      const prompt = typeof request.prompt === "function" ? await request.prompt() : request.prompt;
+      if (typeof prompt !== "string" || !prompt.trim() || services.threadMetadataGeneration !== wrapped) return result;
+      const backup = await fallback(prompt);
+      return services.threadMetadataGeneration === wrapped ? backup : result;
+    }
+    const wrapped = new Proxy(native, {
+      get(target, key) {
+        return key === "generateTitle" ? generateTitle : Reflect.get(target, key, target);
+      },
+    });
+    services.threadMetadataGeneration = wrapped;
+    return () => {
+      if (services.threadMetadataGeneration === wrapped) services.threadMetadataGeneration = native;
+    };
+  }
+
+  async function generateIsolatedTitle(client, prompt, model, signal) {
+    // Ephemeral threads have no persisted turns. Subscribe before starting the turn.
+    signal.throwIfAborted();
+    const { thread } = await client.sendRequest("thread/start", {
+      ephemeral: true, isolatedDynamicTools: true, threadSource: "system",
+      environments: [], selectedCapabilityRoots: [], modelProvider: "openai", model: model.model,
+      baseInstructions: "Generate only the requested short thread title and description. Do not use tools.",
+      developerInstructions: "Return only valid JSON matching the output schema.",
+    });
+    if (!thread?.id || !thread.ephemeral) throw new Error(labels().unavailable);
+    const threadId = thread.id;
+    let subscription, handle, timer;
+    const { promise, resolve, reject } = Promise.withResolvers();
+    const cancel = () => reject(signal.reason);
+    try {
+      signal.throwIfAborted();
+      subscription = client.subscribe({
+        type: "notification", key: { hostId: "local" }, methods: ["turn/completed"],
+        listener: ({ params }) => {
+          if (params?.threadId === threadId) resolve(params.turn);
+        },
+      });
+      handle = await subscription;
+      signal.throwIfAborted();
+      const started = await client.sendRequest("turn/start", {
+        threadId, model: model.model, effort: model.effort, outputSchema: TITLE_OUTPUT_SCHEMA,
+        input: [{ type: "text", text: prompt, text_elements: [] }],
+      });
+      signal.throwIfAborted();
+      signal.addEventListener("abort", cancel, { once: true });
+      timer = window.setTimeout(() => reject(new Error(labels().titleUnavailable)), 90000);
+      const completed = await promise;
+      if (!started?.turn?.id || completed?.id !== started.turn.id || completed.status !== "completed") {
+        throw new Error(turnErrorMessage(completed, labels().titleUnavailable));
+      }
+      const result = titleMetadataFromTurn(completed);
+      if (!result) throw new Error(labels().titleUnavailable);
+      return result;
+    } finally {
+      window.clearTimeout(timer);
+      signal.removeEventListener("abort", cancel);
+      handle?.[Symbol.dispose]?.();
+      subscription?.[Symbol.dispose]?.();
+      await client.sendRequest("thread/unsubscribe", { threadId }).catch(() => {});
+    }
+  }
+
+  let restoreTitleFallback = null;
+  async function installTitleFallback() {
+    if (restoreTitleFallback || !enabledActions.has(SESSION_ACTION_REGENERATE_TITLE)) return;
+    const modules = await currentAppModules();
+    if (restoreTitleFallback || !enabledActions.has(SESSION_ACTION_REGENERATE_TITLE)) return;
+    for (const mod of modules) {
+      if (!Object.hasOwn(mod, "appServices")) continue;
+      const services = mod.appServices;
+      if (typeof services?.threadMetadataGeneration?.generateTitle !== "function") continue;
+      const controller = new AbortController();
+      const restore = withTitleFallback(services, async prompt => {
+        const model = await titleModelSettings.resolve(titleModelSettings.selectedModel());
+        const client = await nativeClientFor({ row: nativeScopeElement(), hostId: "local" });
+        return generateIsolatedTitle(client, prompt, model, controller.signal);
+      });
+      restoreTitleFallback = () => {
+        controller.abort();
+        restore();
+        restoreTitleFallback = null;
+      };
+      return;
+    }
+  }
+
+
+  function nativeTitleSuggestionFromModules(modules, kind = "suggest") {
+    // Use the same helper as the inline rename editor. It owns context selection and prompting.
+    for (const mod of modules) {
+      for (const key of Object.keys(mod)) {
+        try {
+          const fn = mod[key];
+          if (typeof fn !== "function" || fn.length !== (kind === "prompt" ? 2 : 3)) continue;
+          const source = Function.prototype.toString.call(fn);
+          if (kind === "prompt") {
+            if (source.includes("previousTitle:") && source.includes(".userMessage") &&
+                source.includes(".assistantMessage")) return fn;
+          } else if (source.includes(".getRecentTurnMessageContext(") &&
+              source.includes(".threadMetadataGeneration") && source.includes(".generateTitle(")) return fn;
+        } catch {} // Some lazy exports are unavailable until their feature loads.
+      }
+    }
+    return null;
+  }
+
+  async function titleFromSavedHistory(client, context, thread, modules, epoch) {
+    // Unopened threads can have persisted messages but no entry in the renderer's recent-turn cache.
+    if (context.hostId !== "local" || thread?.modelProvider !== "openai" || thread.serviceName) return "";
+    const service = modules.find(mod => Object.hasOwn(mod, "appServices"))?.appServices?.threadMetadataGeneration;
+    if (typeof service?.generateTitle !== "function") return "";
+    const format = nativeTitleSuggestionFromModules(modules, "prompt");
+    if (!format) return "";
+    let cursor = null;
+    const turns = [];
+    do {
+      const response = await client.sendRequest("thread/turns/list", {
+        threadId: context.threadId, limit: 4, sortDirection: "desc", itemsView: "full", cursor,
+      });
+      if (epoch !== operationEpoch) return "";
+      const page = response?.result || response;
+      for (const turn of page?.data || []) {
+        const userMessage = (turn.items || []).filter(item => item?.type === "userMessage")
+          .flatMap(item => item.content || []).filter(part => part?.type === "text")
+          .map(part => part.text).join("\n").trim().slice(0, 2000);
+        if (userMessage) turns.unshift({ userMessage });
+      }
+      if (!page?.nextCursor || page.nextCursor === cursor) break;
+      cursor = page.nextCursor;
+    } while (!turns.length);
+    if (!turns.length) return "";
+    const result = await service.generateTitle({
+      hostId: context.hostId, modelProvider: thread.modelProvider, cwd: thread.cwd,
+      readOnlyAppToolAllowlist: [], prompt: format(threadTitleValue(thread, context.title), turns),
+    });
+    return oneLine(result?.title || "");
+  }
+
+  async function regenerateThreadTitle(context, { previewOnly = false } = {}) {
     const key = `${SESSION_ACTION_REGENERATE_TITLE}:${context.threadKey}`;
     if (inFlight.has(key)) return;
     inFlight.add(key);
@@ -1851,28 +2019,18 @@ function createSessionThreadActionsManager() {
     let progressFinished = false;
     const initialTitle = oneLine(context.title) || labels().untitledThread;
     let originalTitle = initialTitle;
+    const scope = scopeFromRow(context.row);
     const progressToast = await showTitleProgress(
-      labels().compactingTitle.replace("{title}", compactProgressText(initialTitle)),
-      scopeFromRow(context.row),
+      labels().generatingTitle.replace("{title}", compactProgressText(initialTitle)),
+      scope,
     );
     const finishProgress = (message, tone = "info", timeout = 6000) => {
       progressFinished = true;
       progressToast.update(message, tone, timeout);
     };
-    try {
+    async function generateFromFork(sourceThread) {
       titleModel = await titleModelSettings.resolve(selectedTitleModel);
-      if (epoch !== operationEpoch) return { status: "cancelled" };
-      client = await nativeClientFor(context);
-      const sourceResponse = await client.sendRequest("thread/read", {
-        threadId: context.threadId,
-        includeTurns: false,
-      });
-      const sourceThread = threadFromResponse(sourceResponse);
-      const status = String(sourceThread?.status?.type || sourceThread?.status || "");
-      if (status && status !== "idle" && status !== "notLoaded") {
-        throw new Error(labels().busyThread);
-      }
-      originalTitle = threadTitleValue(sourceThread, context.title) || labels().untitledThread;
+      if (epoch !== operationEpoch) return;
       progressToast.update(
         labels().compactingTitle.replace(
           "{title}",
@@ -1951,14 +2109,44 @@ function createSessionThreadActionsManager() {
         90000,
         labels().titleUnavailable,
       );
-      const generatedTitle = titleFromTurn(await titleWatch.promise);
-      if (!generatedTitle) throw new Error(labels().titleUnavailable);
+      return titleFromTurn(await titleWatch.promise);
+    }
+
+    try {
       if (epoch !== operationEpoch) return { status: "cancelled" };
+      client = await nativeClientFor(context, scope);
+      const sourceResponse = await client.sendRequest("thread/read", {
+        threadId: context.threadId,
+        includeTurns: false,
+      });
+      const sourceThread = threadFromResponse(sourceResponse);
+      const status = String(sourceThread?.status?.type || sourceThread?.status || "");
+      if (status && status !== "idle" && status !== "notLoaded") {
+        throw new Error(labels().busyThread);
+      }
+      originalTitle = threadTitleValue(sourceThread, context.title) || labels().untitledThread;
+      const modules = await currentAppModules();
+      const suggestTitle = nativeTitleSuggestionFromModules(modules);
+      if (epoch !== operationEpoch) return { status: "cancelled" };
+      let generatedTitle;
+      if (suggestTitle) {
+        const suggestion = await suggestTitle(scope, context.hostId, context.threadId);
+        generatedTitle = typeof suggestion === "string" ? oneLine(suggestion) : "";
+        if (!generatedTitle && epoch === operationEpoch) {
+          generatedTitle = await titleFromSavedHistory(client, context, sourceThread, modules, epoch);
+        }
+      } else {
+        generatedTitle = await generateFromFork(sourceThread);
+      }
+      if (epoch !== operationEpoch) return { status: "cancelled" };
+      if (!generatedTitle) throw new Error(labels().titleUnavailable);
+      if (previewOnly) return { status: "preview", title: generatedTitle };
 
       const latestResponse = await client.sendRequest("thread/read", {
         threadId: context.threadId,
         includeTurns: false,
       });
+      if (epoch !== operationEpoch) return { status: "cancelled" };
       const latestTitle = threadTitleValue(threadFromResponse(latestResponse), context.title);
       if (latestTitle !== originalTitle) {
         finishProgress(
@@ -1989,7 +2177,7 @@ function createSessionThreadActionsManager() {
       if (epoch !== operationEpoch || error?.name === "AbortError") {
         return { status: "cancelled" };
       }
-      log("error", "thread compacted title regeneration failed", error);
+      log("error", "thread title regeneration failed", error);
       finishProgress(
         labels().titleError
           .replace("{title}", compactProgressText(originalTitle, 22))
@@ -2000,12 +2188,9 @@ function createSessionThreadActionsManager() {
       return { status: "error", error: error?.message || String(error) };
     } finally {
       if (!progressFinished) progressToast.dismiss();
-      if (client) {
-        await discardTitleWorkingThread(client, workingThreadId);
-      }
+      if (workingThreadId) await discardTitleWorkingThread(client, workingThreadId);
       titleWorkingThreadIds.delete(workingThreadId);
       notificationGuardedThreadIds.delete(workingThreadId);
-      patchMenus();
       inFlight.delete(key);
       if (epoch === operationEpoch) schedulePatch(0);
     }
@@ -2015,17 +2200,25 @@ function createSessionThreadActionsManager() {
     const key = `${SESSION_ACTION_EXPORT}:${context.threadKey}`;
     if (inFlight.has(key)) return;
     inFlight.add(key);
+    const epoch = operationEpoch;
     showToast(labels().exporting, "info", 1800);
     try {
       const response = await sendNativeRequest(context, "thread/read", {
         threadId: context.threadId,
         includeTurns: true,
       });
+      if (epoch !== operationEpoch) return;
       const thread = threadFromResponse(response);
+      // Native Copy as Markdown targets the clipboard and can load deferred tool output.
+      // Read the selected thread directly and keep the file limited to messages.
+      if (!Array.isArray(thread?.turns) || (thread.id && thread.id !== context.threadId)) {
+        throw new Error(labels().unavailable);
+      }
       const markdown = markdownForThread(thread, context);
       const saved = await saveMarkdown(safeFilename(thread?.name || context.title), markdown);
-      if (saved) showToast(labels().exported);
+      if (saved && epoch === operationEpoch) showToast(labels().exported);
     } catch (error) {
+      if (epoch !== operationEpoch) return;
       log("error", "thread Markdown export failed", error);
       showToast(error?.message || String(error), "error", 6000);
     } finally {
@@ -2263,12 +2456,17 @@ function createSessionThreadActionsManager() {
     async listTitleModels() {
       const row = nativeScopeElement();
       if (!row) throw new Error("Codex model client is not ready");
-      return readTitleModels(await nativeClientFor({ row, hostId: "local" }));
+      const client = await nativeClientFor({ row, hostId: "local" });
+      await installTitleFallback().catch(error => log("warn", "title fallback unavailable", error));
+      return readTitleModels(client);
     },
     enable(action, nextApi) {
       api = nextApi || api;
       const wasEmpty = enabledActions.size === 0;
       enabledActions.add(action);
+      if (action === SESSION_ACTION_REGENERATE_TITLE) {
+        void installTitleFallback().catch(error => log("warn", "title fallback unavailable", error));
+      }
       if (wasEmpty) start();
       else schedulePatch(0);
       let active = true;
@@ -2276,6 +2474,7 @@ function createSessionThreadActionsManager() {
         if (!active) return;
         active = false;
         enabledActions.delete(action);
+        if (action === SESSION_ACTION_REGENERATE_TITLE) restoreTitleFallback?.();
         if (!enabledActions.size) stop();
         else schedulePatch(0);
       };
@@ -2284,6 +2483,7 @@ function createSessionThreadActionsManager() {
       const rows = Array.from(document.querySelectorAll(THREAD_SELECTOR));
       return {
         enabledActions: Array.from(enabledActions),
+        titleFallbackActive: Boolean(restoreTitleFallback),
         patchedMenuCount: patchedMenuRefs.size,
         inFlightCount: inFlight.size,
         rowCount: rows.length,
@@ -2300,7 +2500,7 @@ function createSessionThreadActionsManager() {
         ).length,
       };
     },
-    regenerateLocalThreadTitle(threadId) {
+    regenerateLocalThreadTitle(threadId, options) {
       const id = String(threadId || "").trim();
       const row = Array.from(document.querySelectorAll(THREAD_SELECTOR)).find((candidate) => {
         const context = threadContextFor(candidate);
@@ -2316,7 +2516,7 @@ function createSessionThreadActionsManager() {
         threadId: id,
         threadKey: `local:${id}`,
         title: "",
-      });
+      }, options);
     },
   };
 }
@@ -10639,8 +10839,8 @@ function writeFlag(api, id, on) {
                     ${item.hint ? `<div id="bui-help-${escapeAttr(item.id)}" class="better-ui-imropvement-ui-feature-hint">${escapeHtmlLocal(item.hint)}</div>` : ""}
                     ${item.id === "thread-title-regeneration" ? `
                       <div class="better-ui-title-model-control">
-                        <label>默认模型
-                          <select data-better-ui-title-model aria-label="标题生成默认模型" disabled></select>
+                        <label>备用模型
+                          <select data-better-ui-title-model aria-label="标题生成备用模型" disabled></select>
                         </label>
                         <span class="better-ui-title-model-status" data-better-ui-title-model-status role="status" aria-live="polite"></span>
                         <button type="button" data-better-ui-title-model-retry aria-label="重新读取模型列表" hidden>重试</button>
@@ -10980,8 +11180,8 @@ function writeFlag(api, id, on) {
     threadActionsStatus() {
       return { ...sessionThreadActions.status(), titleModels: titleModelSettings.snapshot() };
     },
-    regenerateLocalThreadTitle(threadId) {
-      return sessionThreadActions.regenerateLocalThreadTitle(threadId);
+    regenerateLocalThreadTitle(threadId, options) {
+      return sessionThreadActions.regenerateLocalThreadTitle(threadId, options);
     },
     setFeature(id, enabled, reload = false) {
       setFeatureEnabled(id, enabled);

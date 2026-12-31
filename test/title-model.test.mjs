@@ -138,8 +138,8 @@ test("concurrent reads share one request, timed-out and stopped requests cannot 
   assert.equal(h.timers.size, 0);
 });
 
-const regenerationFunction = source.slice(source.indexOf("  async function regenerateThreadTitle(context)"), source.indexOf("  async function exportThread(context)"));
-function generationHarness({ output = "新的测试标题", failure = false, latestTitle = "原标题" } = {}) {
+const regenerationFunction = source.slice(source.indexOf("  function nativeTitleSuggestionFromModules("), source.indexOf("  async function exportThread(context)"));
+function generationHarness({ output = "新的测试标题", failure = false, latestTitle = "原标题", native = false, uncached = false } = {}) {
   const calls = [];
   const h = harness();
   let releaseCompaction;
@@ -147,7 +147,12 @@ function generationHarness({ output = "新的测试标题", failure = false, lat
   let readCount = 0;
   const client = { sendRequest: async (method, payload) => {
     calls.push({ method, payload });
-    if (method === "thread/read") return { thread: { name: ++readCount === 1 ? "原标题" : latestTitle, status: "idle", cwd: "test" } };
+    if (method === "thread/turns/list") return { data: [
+      { items: [{ type: "userMessage", content: [{ type: "text", text: "latest question" }] },
+        { type: "agentMessage", phase: "analysis", text: "private" }, { type: "commandExecution", output: "private" }] },
+      { items: [{ type: "userMessage", content: [{ type: "text", text: "first question" }] }] },
+    ] };
+    if (method === "thread/read") return { thread: { modelProvider: uncached ? "openai" : undefined, name: ++readCount === 1 ? "原标题" : latestTitle, status: "idle", cwd: "test" } };
     if (method === "turn/start") { if (failure) throw new Error("generation failed"); return { turn: { id: "title-turn" } }; }
     return {};
   } };
@@ -156,7 +161,28 @@ function generationHarness({ output = "新的测试标题", failure = false, lat
     SESSION_ACTION_REGENERATE_TITLE: "regenerate-title", titleModelSettings: h.settings,
     inFlight: new Set(), operationEpoch: 0, schedulePatch: noop, oneLine: v => v,
     labels: () => ({ untitledThread: "untitled", compactingTitle: "{title}", generatingTitle: "{title}", titleUnavailable: "invalid title", titleRegenerated: "{title}", titleUnchanged: "{title}", titleChanged: "{title}", titleError: "{title}: {error}" }),
-    compactProgressText: v => v, scopeFromRow: noop,
+    compactProgressText: v => v, scopeFromRow: () => ({
+      getRecentTurnMessageContext: threadId => uncached ? null : { threadId },
+      threadMetadataGeneration: { generateTitle(hostId, { threadId }) {
+        calls.push({ method: "suggest", hostId, threadId });
+        if (failure) throw new Error("suggestion failed");
+        return output;
+      } },
+    }),
+    currentAppModules: async () => native ? [{
+      appServices: { threadMetadataGeneration: { async generateTitle(request) {
+        calls.push({ method: "history", prompt: request.prompt });
+        return { title: output };
+      } } },
+      format(title, turns) {
+        return JSON.stringify({previousTitle:title,turns:turns.map(t => [t.userMessage, t.assistantMessage])});
+      },
+      async renamed(scope, hostId, id) {
+        const recent = await scope.getRecentTurnMessageContext(id);
+        if (!recent) return null;
+        return scope.threadMetadataGeneration?.generateTitle(hostId, recent);
+      },
+    }] : [],
     showTitleProgress: async () => ({ update: noop, dismiss: noop }), nativeClientFor: async () => client,
     threadFromResponse: v => v.thread, threadTitleValue: t => t.name,
     forkTitleWorkingThread: async (_client, payload) => { calls.push({ method: "fork", payload }); return { threadId: "working" }; },
@@ -167,7 +193,7 @@ function generationHarness({ output = "新的测试标题", failure = false, lat
     titleWorkingThreadIds: new Set(), notificationGuardedThreadIds: new Set(), patchMenus: noop,
   };
   const generate = vm.runInNewContext(`${regenerationFunction}\nregenerateThreadTitle`, context);
-  return { ...h, calls, releaseCompaction, generate: () => generate({ threadId: "source", threadKey: "local:source", title: "原标题" }) };
+  return { ...h, calls, releaseCompaction, generate: previewOnly => generate({ hostId: "local", threadId: "source", threadKey: "local:source", title: "原标题" }, { previewOnly }) };
 }
 
 test("generation freezes the selected model before compaction and cleans its working fork", async () => {
@@ -203,3 +229,37 @@ for (const scenario of [{ output: "" }, { failure: true }, { latestTitle: "用�
     h.settings.stop();
   });
 }
+
+test("native suggestion uses the selected local thread and skips model selection and compaction", async () => {
+  const h = generationHarness({ native: true });
+  const result = await h.generate();
+  assert.equal(result.status, "updated");
+  assert.deepEqual(h.calls.map(c => c.method), ["thread/read", "suggest", "thread/read", "thread/name/set"]);
+  assert.deepEqual(h.calls[1], { method: "suggest", hostId: "local", threadId: "source" });
+  assert.deepEqual({ ...h.calls.at(-1).payload }, { threadId: "source", name: "新的测试标题" });
+});
+
+test("empty, failed or stale suggestions never overwrite a title or start a compaction fork", async () => {
+  for (const [options, status] of [
+    [{ output: null }, "error"], [{ failure: true }, "error"],
+    [{ output: "原标题" }, "unchanged"], [{ latestTitle: "用户已改名" }, "title-changed"],
+  ]) {
+    const h = generationHarness({ native: true, ...options });
+    assert.equal((await h.generate()).status, status);
+    assert.ok(h.calls.every(c => ["thread/read", "suggest"].includes(c.method)));
+  }
+});
+
+test("uncached threads use persisted turns, preserve message order and never write in preview mode", async () => {
+  for (const previewOnly of [true, false]) {
+    const h = generationHarness({ native: true, uncached: true });
+    const result = await h.generate(previewOnly);
+    assert.equal(result.status, previewOnly ? "preview" : "updated");
+    assert.equal(result.title, "新的测试标题");
+    const history = h.calls.find(c => c.method === "history");
+    assert.match(history.prompt, /first question.*latest question/);
+    assert.doesNotMatch(history.prompt, /private/);
+    assert.equal(h.calls.find(c => c.method === "thread/turns/list").payload.threadId, "source");
+    assert.equal(h.calls.some(c => c.method === "thread/name/set"), !previewOnly);
+  }
+});

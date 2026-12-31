@@ -4,7 +4,7 @@
 
 **Interface and workflow improvements for Codex Script Loader.**
 
-[![Version](https://img.shields.io/badge/version-1.5.10-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
+[![Version](https://img.shields.io/badge/version-1.5.11-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Runtime](https://img.shields.io/badge/runtime-Codex%20Script%20Loader-111827)](https://github.com/JHees/codex-script-loader)
 [![Mode](https://img.shields.io/badge/mode-renderer--only-7c3aed)](#compatibility)
@@ -19,9 +19,9 @@
 
 [Download](https://github.com/JHees/better-ui-improvements-for-codex/releases/latest) · [Install](#install) · [Contribute](CONTRIBUTING.md)
 
-Better UI Imropvement 1.5.10 is a renderer-only plugin for [Codex Script Loader](https://github.com/JHees/codex-script-loader). It brings project-aware sidebar styling, reliable quota display, focused formula and local-image preview support, compacted-context title regeneration, native thread export and permanent deletion, and a dedicated settings page into one installable script.
+Better UI Imropvement 1.5.11 is a renderer-only plugin for [Codex Script Loader](https://github.com/JHees/codex-script-loader). It brings project-aware sidebar styling, reliable quota display, focused formula and local-image preview support, title regeneration, Markdown export and permanent deletion, and a dedicated settings page into one installable script.
 
-Version 1.5.10 syncs project colors across windows that share local storage and warns you if a color change cannot be saved. [Release notes](docs/RELEASE-1.5.10.md)
+Version 1.5.11 restores **Regenerate title** and **Export Markdown** in the sidebar menu and works around automatic title failures in Codex Desktop for Windows 26.1218.14179.0. [Release notes](docs/RELEASE-1.5.11.md)
 
 ## Highlights
 
@@ -31,7 +31,7 @@ Version 1.5.10 syncs project colors across windows that share local storage and 
 | Usage | Real 5-hour and weekly quota data, optional Credit view, reset-time tooltips, and explicit `API` mode. |
 | History | Leaves ordinary and project conversations to Codex's native, independently scoped pagination. |
 | Markdown | Adds KaTeX formulas and local/relative images to `.md` previews while leaving tables, links, and layout to Codex. |
-| Thread actions | Adds compacted-context title regeneration, Markdown export, and confirmed permanent deletion to Codex's built-in thread menu while leaving native project movement in place. |
+| Thread actions | Adds title regeneration, Markdown export, and confirmed permanent deletion to Codex's built-in thread menu while leaving native project movement in place. |
 | Settings | A dedicated Better UI Imropvement panel with per-feature switches. |
 | Noise reduction | Hides Codex quota-exhaustion and Plus/Pro upgrade prompts while keeping the composer and app-update notices visible. |
 
@@ -64,11 +64,11 @@ For help, open an [issue](https://github.com/JHees/better-ui-improvements-for-co
 | Hide Plus/Pro upgrade prompts | On | Stable; Codex app-update notices remain visible |
 | Formula and local-image preview | On | Stable for `.md` and `.markdown` previews; native tables are untouched |
 | Slash-menu polish | On | Stable |
-| Thread title regeneration | On | Local non-ephemeral threads; compacts a temporary fork before using the selected model (default: GPT-5.4-Mini) |
+| Thread title regeneration | On | Local non-ephemeral threads; uses Codex title suggestions when available |
 | Thread Markdown export | On | Local non-ephemeral threads; uses the native Codex App Server |
 | Thread permanent deletion | On | Local non-ephemeral threads; irreversible and explicitly confirmed |
 
-Feature switches are available under **Codex Settings → Script-Loader → Interface enhancements**. Preferences are stored locally and survive script reloads. Version 1.4.11 restores quota retrieval through Codex's renderer HTTP service and suppresses the redundant leading chat icon on pinned sidebar rows. The plugin-defined settings page continues to use the current Codex settings layout, typography, cards, controls, and scroll surface. Title regeneration keeps its system-scoped temporary working fork, waits for a newly completed native compaction turn, and suppresses only the matching temporary-thread notification. Markdown tables, links, and layout remain delegated to Codex's native preview, and project-color choices continue to migrate from the legacy Codex++ storage namespace to the Script Loader namespace.
+Feature switches are available under **Codex Settings → Script-Loader → Interface enhancements**. Preferences are stored locally and survive script reloads. Version 1.4.11 restores quota retrieval through Codex's renderer HTTP service and suppresses the redundant leading chat icon on pinned sidebar rows. The plugin-defined settings page continues to use the current Codex settings layout, typography, cards, controls, and scroll surface. Markdown tables, links, and layout remain delegated to Codex's native preview, and project-color choices continue to migrate from the legacy Codex++ storage namespace to the Script Loader namespace.
 
 </details>
 
@@ -98,9 +98,9 @@ This is a feature illustration with example titles and filenames, not a recordin
 
 
 - **Move to project** and **Remove from project** remain Codex-native operations. Better UI Imropvement does not duplicate or replace them.
-- **Title generation default model** is selectable beneath the title-regeneration switch. The plugin reads Codex’s visible model list on every startup/reload and saves your selection locally. It prefers `low` reasoning when supported, otherwise the model’s default. The choice only affects title generation after compaction. Loading failures offer a retry; unavailable selections remain saved and require choosing an available model.
-- **Regenerate title** creates a system-scoped temporary working fork, runs Codex's native compaction, and asks the selected model (initial default: `gpt-5.4-mini`) for a structured title in the same compacted context. The working fork is permanently deleted afterwards; the source thread is never compacted or given an extra message.
-- **Export Markdown** appears beside Codex's sharing and copy actions. It exports chronological user and assistant text plus local-image path markers, while excluding system/developer context, reasoning, and tool payloads.
+- **Regenerate title** uses the same suggestion as Codex’s inline rename editor. It applies the suggestion directly to an idle thread unless the title changed while generation was in progress. If Codex has no recent messages cached, the plugin reads recent user messages from the saved local history. Native Rename is still available.
+- **Fallback model** applies to local OpenAI chats. If native automatic naming or an inline suggestion returns an empty title, the selected model receives the native title prompt in a temporary chat without tools. On the specific Windows build affected by the [title generation bug](https://github.com/openai/codex/issues/71532), the plugin skips the broken call. Other builds try native generation first. Each fallback uses one model request. Disable thread title regeneration to turn off this fallback. Existing chats keep their titles until you explicitly regenerate them. Older builds without the suggestion helper still use a compacted temporary fork.
+- **Export Markdown** appears next to Share and Copy. It saves a `.md` file without changing the clipboard. It reads the selected thread from the Codex App Server and exports chronological user and assistant text plus local-image path markers, excluding system/developer context, reasoning, and tool payloads.
 - **Delete permanently** uses Codex's native confirmation dialog and deletion API. After confirmation, the dialog closes immediately while deletion continues in the background with a progress notification; success is reported only after the request completes. An existing native menu item uses the same flow without adding a duplicate. Deletion includes subagent tasks and cannot be undone. If the native dialog is unavailable, the plugin reports an error without deleting anything.
 - All three additions have independent switches. When any is active, obsolete Codex++ inline More/Delete buttons are hidden without affecting Codex's Pin or Archive controls.
 - These actions call the local Codex App Server directly and do not require the Codex++ session-delete bridge or helper service.
