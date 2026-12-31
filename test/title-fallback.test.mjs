@@ -87,6 +87,8 @@ test("isolated backup uses the supplied prompt, handles fast completion and alwa
     };
     const helpers = source.slice(source.indexOf("  function titleMetadataFromTurn("), source.indexOf("  function titleFromTurn("));
     const run = vm.runInNewContext(helpers + block + "\ngenerateIsolatedTitle", {
+      // Node 22 provides Symbol.dispose on the host but not in a fresh VM context.
+      Symbol,
       TITLE_OUTPUT_SCHEMA: {}, labels: () => ({ titleUnavailable: "empty" }),
       oneLine: value => String(value ?? ""), window: { setTimeout, clearTimeout },
     });
