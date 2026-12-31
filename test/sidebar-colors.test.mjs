@@ -175,7 +175,7 @@ function openWindow(data, { locks, lang = "en" } = {}) {
     "({ choose: setProjectColor, get: storedColorForProject, off })",
   ].join("\n");
   const actions = vm.runInNewContext(script, {
-    window, CustomEvent, document: { documentElement: { lang } },
+    window, CustomEvent, isUiChinese: () => /^zh/i.test(lang), document: { documentElement: { lang } },
     sessionThreadActions: { showStorageError: message => notices.push(message) },
     baseApi: { storage: { get: () => null }, log: { warn: (...args) => warnings.push(args) } },
     apply: () => { scans.full++; }, applyColorToCurrentRows: () => { scans.partial++; }, scheduleApply() {},

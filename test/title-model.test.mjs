@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 const source = await readFile(new URL("../scripts/better-ui-imropvement.js", import.meta.url), "utf8");
 const modelFunctions = source.slice(source.indexOf("function createTitleModelSettings("), source.indexOf("function createSessionThreadActionsManager("));
-const { createTitleModelSettings, readTitleModels } = vm.runInNewContext(`${modelFunctions}\n({ createTitleModelSettings, readTitleModels });`);
+const { createTitleModelSettings, readTitleModels } = vm.runInNewContext(`${modelFunctions}\n({ createTitleModelSettings, readTitleModels });`, { isUiChinese: () => true });
 const mini = { model: "gpt-5.4-mini", displayName: "GPT-5.4-Mini", supportedReasoningEfforts: [{ reasoningEffort: "low" }], defaultReasoningEffort: "medium" };
 const other = { model: "another-model", displayName: "Another model", supportedReasoningEfforts: [{ reasoningEffort: "high" }], defaultReasoningEffort: "high" };
 const flush = () => new Promise(resolve => setImmediate(resolve));

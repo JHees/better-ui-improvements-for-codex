@@ -146,7 +146,7 @@ test('theme button is independent of usage, shares hover styling and cleans up',
   root.dataset.theme = 'light'; root.lang = 'zh-CN';
   const usage = new Element();
   let fail = false;
-  const context = vm.createContext({ document: { documentElement: root, head,
+  const context = vm.createContext({ languageRefresh: new Set(), isUiChinese: () => /^zh/i.test(root.lang), document: { documentElement: root, head,
     createElement: () => new Element() },
     window: { requestAnimationFrame: fn => { pendingFrame = fn; return 1; }, cancelAnimationFrame: () => { pendingFrame = null; } },
     MutationObserver: class { constructor(callback) { this.callback = callback; observers.push(this); } observe() {} disconnect() { this.stopped = true; } },

@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const source=await readFile(new URL('../scripts/better-ui-imropvement.js',import.meta.url),'utf8');
 const model=source.slice(source.indexOf('  const PROJECT_THEME_STORAGE_KEY'),source.indexOf('  function reportLifecycle('));
-const {createProjectTheme,validateProjectTheme,projectThemeVariables,projectThemePalette}=vm.runInNewContext(`${model}\n({createProjectTheme,validateProjectTheme,projectThemeVariables,projectThemePalette})`);
+const {createProjectTheme,validateProjectTheme,projectThemeVariables,projectThemePalette}=vm.runInNewContext(`${model}\n({createProjectTheme,validateProjectTheme,projectThemeVariables,projectThemePalette})`, {uiText: text=>text, isUiChinese:()=>true});
 
 test('all three presets round-trip both palettes and independent custom edits',()=>{
  for(const id of ['codex','github','vscode']){

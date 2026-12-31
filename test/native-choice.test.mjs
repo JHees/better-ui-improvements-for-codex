@@ -66,7 +66,7 @@ test('a missing Codex menu restores the original editable select',async()=>{
  const select={isConnected:true,hidden:false,before(){}};
  const host={isConnected:true,dataset:{},remove(){this.isConnected=false;}};
  const body=source.slice(source.indexOf('  function mountNativeChoices('),source.indexOf('  let projectTheme;'));
- const mount=vm.runInNewContext(body+'\nmountNativeChoices',{document:{createElement:()=>host},nativeChoiceRoots:new Map(),
+ const mount=vm.runInNewContext(body+'\nmountNativeChoices',{uiText: text=>text, document:{createElement:()=>host},nativeChoiceRoots:new Map(),
    loadNativeChoices:async()=>{throw Error('absent');},rendererApi:{log:{warn(){}}}});
  mount({querySelectorAll:()=>[select]});
  await new Promise(resolve=>setImmediate(resolve));

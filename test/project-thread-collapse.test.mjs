@@ -66,7 +66,7 @@ test("collapse follows the committed project list from intermediate pages to the
     createElement: tag => new Node(tag),
   };
   const install = vm.runInNewContext(feature + "\ninstallProjectThreadCollapse", {
-    document, mutationsAffect: () => true,
+    document, languageRefresh: new Set(), isUiChinese: () => true, mutationsAffect: () => true,
     MutationObserver: class { constructor(fn) { notify = fn; } observe() {} disconnect() { disposed = true; } },
     requestAnimationFrame(fn) { frame = fn; return 1; }, cancelAnimationFrame() {},
   });

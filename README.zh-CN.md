@@ -4,7 +4,7 @@
 
 **面向 Codex Script Loader 的界面与工作流增强插件。**
 
-[![Version](https://img.shields.io/badge/version-1.5.11-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
+[![Version](https://img.shields.io/badge/version-1.5.12-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Runtime](https://img.shields.io/badge/runtime-Codex%20Script%20Loader-111827)](https://github.com/JHees/codex-script-loader)
 [![Mode](https://img.shields.io/badge/mode-renderer--only-7c3aed)](#兼容性)
@@ -19,9 +19,9 @@
 
 [下载安装包](https://github.com/JHees/better-ui-improvements-for-codex/releases/latest) · [安装步骤](#安装) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
-Better UI Imropvement 1.5.11 是适用于 [Codex Script Loader](https://github.com/JHees/codex-script-loader) 的 renderer-only 插件。它将项目化侧栏、真实额度显示、Markdown 预览增强、会话标题生成、Markdown 导出和永久删除以及独立设置面板整合为一个可直接安装的脚本。
+Better UI Imropvement 1.5.12 是适用于 [Codex Script Loader](https://github.com/JHees/codex-script-loader) 的 renderer-only 插件。它将项目化侧栏、真实额度显示、Markdown 预览增强、会话标题生成、Markdown 导出和永久删除以及独立设置面板整合为一个可直接安装的脚本。
 
-1.5.11 恢复了侧栏右键菜单中的**重新生成标题**和**导出 Markdown**，并解决了 Windows 版 Codex 26.1218.14179.0 下本地 OpenAI 会话自动起名失败的问题。[版本说明](docs/RELEASE-1.5.11.md)
+1.5.12 为设置页、配色编辑器和提示信息补齐了英语支持，界面语言跟随 Loader 的选择。[版本说明](docs/RELEASE-1.5.12.md)
 
 ## 功能亮点
 
@@ -43,6 +43,8 @@ Better UI Imropvement 1.5.11 是适用于 [Codex Script Loader](https://github.c
 2. 打开 [Better UI 最新发布页](https://github.com/JHees/better-ui-improvements-for-codex/releases/latest)，在 **Assets** 中下载 `better-ui-imropvement-<版本>.zip`。不要选择 GitHub 自动生成的 **Source code** 压缩包；`.sha256` 是校验文件，不是插件。
 3. 在 **Codex 设置 → Script-Loader** 的插件管理中选择安装 ZIP，选中下载的文件，核对插件名称及权限后安装并启用。无需解压。
 4. 打开 **界面增强** 设置页，选择需要的功能。看到项目配色或侧栏额度控件，即可开始使用；额度需要当前账号提供可用数据。
+
+**界面语言**跟随 **Codex 设置 → Script-Loader → 设置 → 语言** 的选择。Better UI 提供简体中文和英语，选择其他语言时显示英语。旧版 Loader 未提供语言选项时，插件跟随 Codex。
 
 **更新与关闭：** 在 Loader 中检查插件更新；自动更新需要单独开启。关闭某项功能用“界面增强”开关；停用整个插件用 Loader 的禁用操作。若仍装着旧身份的插件包，先在 Loader 中移除旧包，再安装当前包。
 

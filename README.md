@@ -4,7 +4,7 @@
 
 **Interface and workflow improvements for Codex Script Loader.**
 
-[![Version](https://img.shields.io/badge/version-1.5.11-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
+[![Version](https://img.shields.io/badge/version-1.5.12-14b8a6)](https://github.com/JHees/better-ui-improvements-for-codex)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Runtime](https://img.shields.io/badge/runtime-Codex%20Script%20Loader-111827)](https://github.com/JHees/codex-script-loader)
 [![Mode](https://img.shields.io/badge/mode-renderer--only-7c3aed)](#compatibility)
@@ -19,9 +19,9 @@
 
 [Download](https://github.com/JHees/better-ui-improvements-for-codex/releases/latest) · [Install](#install) · [Contribute](CONTRIBUTING.md)
 
-Better UI Imropvement 1.5.11 is a renderer-only plugin for [Codex Script Loader](https://github.com/JHees/codex-script-loader). It brings project-aware sidebar styling, reliable quota display, focused formula and local-image preview support, title regeneration, Markdown export and permanent deletion, and a dedicated settings page into one installable script.
+Better UI Imropvement 1.5.12 is a renderer-only plugin for [Codex Script Loader](https://github.com/JHees/codex-script-loader). It brings project-aware sidebar styling, reliable quota display, focused formula and local-image preview support, title regeneration, Markdown export and permanent deletion, and a dedicated settings page into one installable script.
 
-Version 1.5.11 restores **Regenerate title** and **Export Markdown** in the sidebar menu and works around automatic title failures in Codex Desktop for Windows 26.1218.14179.0. [Release notes](docs/RELEASE-1.5.11.md)
+Version 1.5.12 adds English throughout the settings page and follows the interface language selected in Loader. [Release notes](docs/RELEASE-1.5.12.md)
 
 ## Highlights
 
@@ -43,6 +43,8 @@ Version 1.5.11 restores **Regenerate title** and **Export Markdown** in the side
 2. Open the [latest Better UI release](https://github.com/JHees/better-ui-improvements-for-codex/releases/latest). Under **Assets**, download `better-ui-imropvement-<version>.zip`. Do not choose GitHub's **Source code** archives. The `.sha256` file is a checksum, not the plugin.
 3. In **Codex Settings → Script-Loader**, use plugin management to install a ZIP. Select the downloaded file, review the package name and permissions, then install and enable it. Keep the ZIP compressed.
 4. Open **Interface enhancements** and choose the features you want. Project colors or the sidebar usage control provide a visible starting point; usage requires available account data.
+
+**Language** follows the selection in **Codex Settings → Script-Loader → Settings → Language**. Choose English or Simplified Chinese there. Other Loader languages use English in Better UI. On older hosts without the language selector, Better UI follows Codex.
 
 **Update or disable:** Check for plugin updates in Loader; automatic updates are opt-in. Use Interface enhancements to turn individual features off, or disable the entire plugin in Loader. If a package with the previous plugin identity is still installed, remove that old package before installing this one.
 

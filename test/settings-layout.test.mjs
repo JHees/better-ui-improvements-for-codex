@@ -17,13 +17,25 @@ assert.ok(definitionsSource, "canonical feature metadata should exist");
 assert.ok(settingsHtmlSource, "the settings panel renderer should exist");
 
 const features = vm.runInNewContext(definitionsSource[1]);
-const renderSettingsPanel = () => vm.runInNewContext(
-  "(() => { const featureInfo = " + JSON.stringify(features) +
+const languageSource = source.slice(source.indexOf("  let settingsLocale"), source.indexOf("  const FEATURE_DEFINITIONS"));
+const renderSettingsPanel = (locale = "zh") => vm.runInNewContext(
+  "(() => { " + languageSource + " const featureInfo = " + JSON.stringify(features) +
     "; const escapeAttr = value => String(value ?? '');" +
     "const escapeHtmlLocal = escapeAttr; const VERSION = 'test';" +
     settingsHtmlSource[1] +
-    "return settingsPanelHtml(); })()",
+    "setUiLanguage(locale); return settingsPanelHtml(); })()",
+  { document: { documentElement: { lang: "zh-CN" } }, locale },
 );
+
+test("English and fallback locales render a fully localized settings panel", () => {
+  const html = renderSettingsPanel("en");
+  assert.equal(renderSettingsPanel("fr"), html);
+  assert.doesNotMatch(html, /\p{Script=Han}/u);
+  assert.equal(html.match(/role="switch"/g).length, 13);
+  assert.match(html, /aria-label="Thread title regeneration"/);
+  assert.match(html, /Fallback model for chat titles/);
+  assert.match(html, /Can’t be undone/);
+});
 
 test("settings render an accessible switch for every feature", () => {
   const html = renderSettingsPanel();
@@ -62,7 +74,7 @@ test("palette shortcuts stay visible and custom, advanced, preview, and import c
   assert.ok(htmlStart >= 0);
   assert.ok(themeEditor.indexOf("data-theme-preset", htmlStart) < customDetails);
   assert.ok(themeEditor.indexOf("data-theme-mode", htmlStart) < customDetails);
-  assert.match(themeEditor, /<summary>自定义配色<\/summary>/u);
+  assert.match(themeEditor, /uiText\("自定义配色"\)/u);
   assert.match(themeEditor, /const customOpen = root\.querySelector\("\[data-theme-custom\]"\)\?\.open/u);
   for (const control of [
     "data-theme-edit-mode",
@@ -85,13 +97,13 @@ test("palette shortcuts stay visible and custom, advanced, preview, and import c
     /pending = true;\s*render\(\);\s*root\.querySelector\("\[data-theme-custom\]"\)\.open = true;\s*root\.querySelector\("\[data-theme-preview-details\]"\)\.open = true;/u,
   );
   assert.match(themeEditor, /bui-theme-editor-grid/u);
-  assert.match(themeEditor, /<summary>布局与名称<\/summary>/u);
-  assert.match(themeEditor, /<summary>粘贴主题内容<\/summary>/u);
+  assert.match(themeEditor, /uiText\("布局与名称"\)/u);
+  assert.match(themeEditor, /uiText\("粘贴主题内容"\)/u);
 });
 
 test("title model status is quiet when ready and retry appears only on errors", () => {
-  assert.match(source, /status\.textContent = state\.status === "loading" \? "正在读取模型…"[\s\S]*?!available \? "当前模型不可用，请选择其他模型。" : "";/u);
+  assert.match(source, /status\.textContent = state\.status === "loading" \? uiText\("正在读取模型…"\)[\s\S]*?!available \? uiText\("当前模型不可用，请选择其他模型。"\) : "";/u);
   assert.match(source, /retry\.hidden = state\.status !== "error"/u);
-  assert.match(source, /data-better-ui-title-model-retry aria-label="重新读取模型列表" hidden>重试/u);
+  assert.match(source, /data-better-ui-title-model-retry aria-label=.*uiText\("重新读取模型列表"\).* hidden>.*uiText\("重试"\)/u);
   assert.doesNotMatch(source, /每次启动重新读取；仅用于压缩后的标题生成/u);
 });

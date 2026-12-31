@@ -19,7 +19,7 @@
   "use strict";
 
   const INSTALL_KEY = "__betterUiImropvement";
-  const VERSION = "1.5.11";
+  const VERSION = "1.5.12";
   const PINNED_THREAD_ICON_STYLE_ID = "better-ui-imropvement-ui-pinned-thread-icon-style";
   const PROJECT_COLOR_STORAGE_KEY = "sidebar-project-backgrounds:colors";
   const LEGACY_STORAGE_PREFIX = "better-ui-imropvement-ui-improvements:";
@@ -28,6 +28,163 @@
   const SCRIPT_LOAD_ID = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const lifecycleTimers = new Set();
   const lifecycleSignatures = new Set();
+  // Loader sends its effective language at registration and when the preference changes.
+  let settingsLocale = "";
+  const languageRefresh = new Set();
+  function isUiChinese() {
+    return /^zh(?:-|$)/i.test(settingsLocale || document.documentElement.lang || globalThis.navigator?.language || "");
+  }
+  function setUiLanguage(locale) {
+    const before = isUiChinese();
+    settingsLocale = locale;
+    if (before !== isUiChinese()) {
+      for (const refresh of languageRefresh) refresh();
+    }
+  }
+  const englishText = {
+    "界面增强": "Interface enhancements",
+    "隐藏升级提示": "Hide plan upgrade prompts",
+    "隐藏套餐促销，保留软件更新通知。": "Hide plan offers but keep app update notices.",
+    "隐藏套餐升级提示，保留 Codex 软件更新通知。": "Hide plan offers and keep Codex update notices.",
+    "侧栏额度显示": "Show usage in the sidebar",
+    "点击切换 5 小时、每周和点数；记住上次选择。": "Click to switch between 5-hour, weekly and credit usage. Your selection is saved.",
+    "在侧栏显示 5 小时和每周额度；点击额度可切换周期，有 Credit 数据时一并显示。": "Switch between 5-hour and weekly usage and available credits.",
+    "当前页面暴露额度信号时可用": "Requires usage data on the current page",
+    "隐藏原生额度按钮": "Hide the built-in Usage button",
+    "仅隐藏 Codex 自带的“用量”入口。": "Only hides the Usage button provided by Codex.",
+    "隐藏 Codex 26.1021 侧栏底部的原生“用量”按钮；Better UI 的额度显示不受影响。": "Hide the Codex Usage button without affecting Better UI’s usage display.",
+    "明暗主题切换按钮": "Show the light and dark mode toggle",
+    "在侧栏独立显示明暗切换按钮，切换并保存 Codex App 的浅色 / 深色外观；悬停显示目标外观。": "Switch the Codex appearance from the sidebar. Hover to see which mode comes next.",
+    "隐藏额度耗尽提示": "Hide usage limit alerts",
+    "隐藏额度用尽后的弹窗、重置提示和额度卡片。": "Hide pop-ups, reset reminders and cards when you reach a usage limit.",
+    "项目会话收起按钮": "Show collapse button for project chats",
+    "在已展开的项目会话下方显示“收起”，恢复默认显示数量。": "Collapse expanded project chats to the default list length.",
+    "项目分组与颜色": "Project backgrounds and colors",
+    "为项目行添加分组背景，并保留已有的项目颜色。": "Group project rows visually and keep existing colors.",
+    "会话按项目着色": "Match chats to project colors",
+    "让会话沿用所属项目颜色，未归属项目的会话保持默认样式。": "Chats inherit their project color. Other chats keep the default appearance.",
+    "公式与图片预览": "Preview equations and images",
+    "补充 Markdown 预览中的公式和本地图片。": "Render math and local images in Markdown previews.",
+    "在 .md 预览中补充 LaTeX 和本地图片渲染；表格、链接与排版继续使用 Codex 原生能力。": "Render LaTeX and local images in Markdown previews using the native layout.",
+    "支持 $…$、$$…$$、\\(…\\) 和 \\[…\\]": "Supports $…$, $$…$$, \\(…\\) and \\[…\\]",
+    "斜杠菜单优化": "Improve the slash menu",
+    "紧凑分组、收藏常用项，支持键盘快速选择。": "Use compact groups, save favorites and navigate with the keyboard.",
+    "收紧斜杠菜单间距，并突出当前选项。": "Tighten spacing and highlight the current selection.",
+    "会话标题重新生成": "Thread title regeneration",
+    "原生起名不可用时，用备用模型为本地新会话和手动重命名生成标题。": "Use a fallback model for new local chats and renaming when Codex can’t suggest a title.",
+    "已知原生服务异常或返回空标题时，用备用模型处理 Codex 的标题请求。临时会话不使用工具，不会给原会话追加消息。": "If native naming fails, generate a title in a temporary chat without tools or extra messages in the original chat.",
+    "本地普通会话可用；不会修改原会话上下文": "For local chats. Leaves the original conversation intact.",
+    "会话 Markdown 导出": "Export chats as Markdown",
+    "导出用户和助手消息，不含工具数据。": "Export user and assistant messages without tool data.",
+    "在会话右键菜单中导出用户与助手消息，不包含工具数据或隐藏上下文。": "Export user and assistant messages from the chat menu, excluding tool data and hidden context.",
+    "本地普通会话可用；直接使用 Codex 原生 App Server": "Uses the Codex App Server for local chats.",
+    "会话永久删除": "Permanently delete chats",
+    "通过 Codex 原生确认窗口永久删除会话；已有原生菜单项时直接使用。": "Confirm deletion in the native Codex dialog.",
+    "本地普通会话可用；不提供撤销或 Codex++ 备份": "Local chats only. No undo or backup.",
+    "可用": "Available",
+    "侧栏": "Sidebar",
+    "项目配色": "Project colors",
+    "编辑与会话": "Editor and chats",
+    "不可撤销": "Can’t be undone",
+    "备用模型": "Fallback model",
+    "标题生成备用模型": "Fallback model for chat titles",
+    "重试": "Retry",
+    "重新读取模型列表": "Reload models",
+    "（当前不可用）": " (unavailable)",
+    "正在读取模型…": "Loading models…",
+    "当前模型不可用，请选择其他模型。": "This model is unavailable. Choose another model.",
+    "选择": "Select",
+    "正在加载 Codex 选项…": "Loading options…",
+    "蓝色": "Blue",
+    "绿色": "Green",
+    "黄色": "Yellow",
+    "红色": "Red",
+    "粉色": "Pink",
+    "紫色": "Purple",
+    "灰色": "Gray",
+    "项目圆角（px）": "Corner radius (px)",
+    "边框宽度（px）": "Border width (px)",
+    "项目悬停强调（%）": "Project hover tint (%)",
+    "会话色条（px）": "Chat stripe (px)",
+    "会话底色（%）": "Chat background (%)",
+    "会话悬停（%）": "Chat hover tint (%)",
+    "选中会话（%）": "Selected chat tint (%)",
+    "Codex 默认": "Codex default",
+    "未知主题预设": "Unknown theme preset",
+    "颜色须为 #RRGGBB 格式": "Use the #RRGGBB color format",
+    "不支持的主题文件版本；请导入 Better UI 导出的 JSON": "Unsupported theme version. Import JSON exported by Better UI.",
+    "主题名称须为 1–60 个字符": "Use 1–60 characters for the theme name",
+    "无效的明暗模式": "Invalid appearance mode",
+    "无效的预设标识": "Invalid preset ID",
+    "主题缺少样式或明暗配色": "Missing theme styles or color variants",
+    "主题须同时包含浅色和深色配色": "The theme needs both light and dark palettes",
+    "另一个项目": "Another project",
+    "项目示例": "Sample project",
+    "项目内会话": "Project chat",
+    "普通会话": "Regular chat",
+    "当前会话": "Current chat",
+    "取色器": " color picker",
+    "十六进制颜色": " hex color",
+    "插件项目与会话配色": "Project and chat colors",
+    "配色预设": "Color preset",
+    "导入": "Import",
+    "导出": "Export",
+    "主题预设": "Theme preset",
+    "自定义": "Custom",
+    "配色模式": "Appearance",
+    "插件明暗模式": "Plugin appearance",
+    "跟随 Codex": "Follow Codex",
+    "浅色": "Light",
+    "深色": "Dark",
+    "自定义配色": "Customize colors",
+    "编辑配色": "Edit palette",
+    "编辑明暗配色": "Choose a palette to edit",
+    "项目颜色": "Project color",
+    "编辑颜色槽位": "Choose a color to edit",
+    "强调色": "Accent",
+    "背景": "Background",
+    "前景": "Text",
+    "边框": "Border",
+    "布局与名称": "Layout and name",
+    "主题名称": "Theme name",
+    "预览画布底色": "Preview background",
+    "预览": "Preview",
+    "项目主题预览": "Project theme preview",
+    "当前预览尚未应用": "Preview changes haven’t been applied",
+    "取消修改": "Discard changes",
+    "应用主题": "Apply theme",
+    "导入主题": "Import theme",
+    "导入会替换当前编辑草稿；应用后才保存。": "Importing replaces your draft. Apply the theme to save it.",
+    "选择主题文件": "Choose a theme file",
+    "粘贴主题内容": "Paste theme JSON",
+    "主题内容": "Theme JSON",
+    "粘贴 Better UI 导出的主题内容": "Paste the theme JSON exported by Better UI",
+    "取消": "Cancel",
+    "导入并预览": "Import and preview",
+    "已保存": "Saved",
+    "主题文件不能超过 64 KB": "Theme files must be 64 KB or smaller",
+    "导入成功。检查预览后点击“应用主题”。": "Theme imported. Review the preview and select Apply theme.",
+    "已取消修改。": "Changes discarded.",
+    "已导出主题。": "Theme exported.",
+    "图片路径为空": "Image path is empty",
+    "图片预览已停止": "Image preview stopped",
+    "图片不存在、格式不受支持或超过 20 MB": "Image missing, unsupported or larger than 20 MB",
+    "文件不是支持的图片格式": "Unsupported image format",
+    "单击编辑公式，Enter 或 Ctrl+Enter 提交，Esc 取消": "Click to edit the equation. Enter or Ctrl+Enter to apply, Esc to cancel.",
+    "公式 LaTeX 源码": "LaTeX source",
+    "单击编辑图片语法，Enter 提交，Esc 取消": "Click to edit image markup. Enter to apply, Esc to cancel.",
+    "正在加载图片": "Loading image",
+    "Markdown 图片语法": "Markdown image markup",
+    "无限": "Unlimited"
+  };
+  function uiText(text) {
+    return !isUiChinese() && Object.hasOwn(englishText, text) ? englishText[text] : text;
+  }
+  function translatedFeature(item) {
+    return { ...item, title: uiText(item.title), hint: uiText(item.hint), detail: uiText(item.detail), status: uiText(item.status) };
+  }
+
+
   const FEATURE_DEFINITIONS = Object.freeze([
     {
       id: "hide-upgrade-prompts",
@@ -157,7 +314,7 @@
         dark: ["#9cdcfe", "#b5cea8", "#dcdcaa", "#f48771", "#ce9178", "#c586c0", "#a6a6a6"] },
     };
     const config = presets[preset];
-    if (!config) throw new Error("未知主题预设");
+    if (!config) throw new Error(uiText("未知主题预设"));
     const mix = (color, surface) => "#" + [1, 3, 5].map(i => Math.round(parseInt(color.slice(i, i + 2), 16) * .05 + parseInt(surface.slice(i, i + 2), 16) * .95).toString(16).padStart(2, "0")).join("");
     return {
       schemaVersion: 1, name: config.name, preset, mode: "auto",
@@ -172,7 +329,7 @@
   }
 
   function validateProjectTheme(value) {
-    const fail = message => { throw new Error(message); };
+    const fail = message => { throw new Error(uiText(message)); };
     const record = value => value && typeof value === "object" && !Array.isArray(value);
     const color = value => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fail("颜色须为 #RRGGBB 格式");
     if (!record(value) || value.schemaVersion !== 1) fail("不支持的主题文件版本；请导入 Better UI 导出的 JSON");
@@ -182,14 +339,14 @@
     if (!record(value.styles) || !record(value.variants)) fail("主题缺少样式或明暗配色");
     const styles = Object.fromEntries(Object.entries(PROJECT_THEME_STYLE_FIELDS).map(([key, [label, min, max]]) => {
       const number = value.styles[key];
-      if (!Number.isInteger(number) || number < min || number > max) fail(`${label}须为 ${min}–${max} 之间的整数`);
+      if (!Number.isInteger(number) || number < min || number > max) fail(isUiChinese() ? `${label}须为 ${min}–${max} 之间的整数` : `${uiText(label)} must be an integer from ${min} to ${max}`);
       return [key, number];
     }));
     const variants = Object.fromEntries(["light", "dark"].map(mode => {
       const variant = value.variants[mode];
       if (!record(variant) || !record(variant.colors)) fail("主题须同时包含浅色和深色配色");
       return [mode, { surface: color(variant.surface), colors: Object.fromEntries(Object.keys(PROJECT_THEME_COLORS).map(id => {
-        if (!record(variant.colors[id])) fail(`缺少${PROJECT_THEME_COLORS[id]}配色`);
+        if (!record(variant.colors[id])) fail(isUiChinese() ? `缺少${PROJECT_THEME_COLORS[id]}配色` : `Missing color: ${uiText(PROJECT_THEME_COLORS[id])}`);
         return [id, Object.fromEntries(["accent", "text", "background", "border"].map(key => [key, color(variant.colors[id][key])]))];
       })) }];
     }));
@@ -271,7 +428,7 @@
         type: "button", className: "bui-native-choice", disabled: select.disabled,
         ref: focus.onMount,
         "aria-label": select.getAttribute("aria-label"),
-      }, options.find(option => option.value === select.value)?.textContent || "选择"),
+      }, options.find(option => option.value === select.value)?.textContent || uiText("选择")),
     }, h(Menu.RadioGroup, {
       value: select.value,
       onValueChange(value) {
@@ -539,9 +696,9 @@ function createTitleModelSettings({ storage, loadModels, onChange, setTimer, cle
     async resolve(model) {
       if (status !== "ready") await refresh();
       if (stopped) throw new Error("Title model settings stopped");
-      if (status !== "ready") throw new Error(`无法读取标题模型列表：${error}`);
+      if (status !== "ready") throw new Error(`${isUiChinese() ? "无法读取标题模型列表：" : "Could not load title models: "}${error}`);
       const entry = models.find((candidate) => candidate.model === model);
-      if (!entry) throw new Error(`标题模型 ${model} 当前不可用，请在设置中重新选择`);
+      if (!entry) throw new Error(isUiChinese() ? `标题模型 ${model} 当前不可用，请在设置中重新选择` : `Title model ${model} is unavailable. Choose another in settings.`);
       const supportsLow = entry.supportedReasoningEfforts?.some((option) => option.reasoningEffort === "low");
       return { model: entry.model, effort: supportsLow ? "low" : entry.defaultReasoningEffort ?? null };
     },
@@ -639,11 +796,7 @@ function createSessionThreadActionsManager() {
     } catch {}
   };
 
-  const isChinese = () => /^zh(?:-|$)/i.test(
-    document.documentElement.lang || navigator.language || "",
-  );
-
-  const labels = () => isChinese()
+  const labels = () => isUiChinese()
     ? {
         regenerateTitle: "重新生成标题",
         export: "导出 Markdown",
@@ -3202,7 +3355,7 @@ function installProjectThreadCollapse() {
         button.dataset.codexpp = "project-thread-collapse";
         let label = button;
         while (label.firstElementChild) label = label.firstElementChild;
-        label.textContent = /^zh/i.test(document.documentElement.lang || navigator.language) ? "收起" : "Show less";
+        label.textContent = isUiChinese() ? "收起" : "Show less";
         button.onclick = () => {
           if (list.isConnected && list.closest(project)) expandedProjectListProps(list)?.onExpandedChange(false);
         };
@@ -3226,8 +3379,17 @@ function installProjectThreadCollapse() {
   });
   observer.observe(document, {subtree: true, childList: true, attributes: true,
     attributeFilter: ["data-app-action-sidebar-project-show-all"]});
+  const updateLanguage = () => {
+    for (const row of buttons.values()) {
+      let label = row;
+      while (label.firstElementChild) label = label.firstElementChild;
+      label.textContent = isUiChinese() ? "收起" : "Show less";
+    }
+  };
+  languageRefresh.add(updateLanguage);
   sync();
   return () => {
+    languageRefresh.delete(updateLanguage);
     observer.disconnect();
     cancelAnimationFrame(frame);
     for (const row of buttons.values()) row.remove();
@@ -3839,7 +4001,7 @@ const FEATURES = {
 
     function loadImageSource(target, filePath, hostId) {
       const resolved = resolveImageTarget(target, filePath);
-      if (!resolved) return Promise.reject(new Error("图片路径为空"));
+      if (!resolved) return Promise.reject(new Error(uiText("图片路径为空")));
       if (/^(?:data|https?):/i.test(resolved)) return Promise.resolve(resolved);
       if (!hostId || hostId === "local") {
         const localMediaUrl = codexLocalMediaUrl(resolved);
@@ -3859,13 +4021,13 @@ const FEATURES = {
         maxBytes: IMAGE_MAX_BYTES,
       }, 60_000))
         .then((result) => {
-          if (disposed) throw new Error("图片预览已停止");
+          if (disposed) throw new Error(uiText("图片预览已停止"));
           if (!result?.contentsBase64) {
             if (/^https?:\/\//i.test(resolved)) return resolved;
-            throw new Error("图片不存在、格式不受支持或超过 20 MB");
+            throw new Error(uiText("图片不存在、格式不受支持或超过 20 MB"));
           }
           const mimeType = imageMimeType(resolved, result.mimeType);
-          if (!mimeType) throw new Error("文件不是支持的图片格式");
+          if (!mimeType) throw new Error(uiText("文件不是支持的图片格式"));
           if (imageCache.get(key) === entry) {
             entry.bytes = Math.ceil(result.contentsBase64.length * 0.75);
             imageCacheBytes += entry.bytes;
@@ -4314,7 +4476,7 @@ const FEATURES = {
           element.setAttribute("role", "math");
           element.setAttribute("aria-label", this.content);
           element.tabIndex = 0;
-          element.title = "单击编辑公式，Enter 或 Ctrl+Enter 提交，Esc 取消";
+          element.title = uiText("单击编辑公式，Enter 或 Ctrl+Enter 提交，Esc 取消");
 
           const renderFormula = () => {
             element.removeAttribute(EDITING_ATTR);
@@ -4340,7 +4502,7 @@ const FEATURES = {
             if (!multiline) editor.type = "text";
             editor.value = this.source;
             editor.setAttribute(EDITOR_ATTR, "");
-            editor.setAttribute("aria-label", "公式 LaTeX 源码");
+            editor.setAttribute("aria-label", uiText("公式 LaTeX 源码"));
             editor.spellcheck = false;
             element.setAttribute(EDITING_ATTR, "");
             element.replaceChildren(editor);
@@ -4486,10 +4648,10 @@ const FEATURES = {
           element.setAttribute("role", "img");
           element.setAttribute("aria-label", this.alt || this.title || this.target);
           element.tabIndex = 0;
-          element.title = "单击编辑图片语法，Enter 提交，Esc 取消";
+          element.title = uiText("单击编辑图片语法，Enter 提交，Esc 取消");
           const loadingMessage = this.alt.trim()
-            ? `正在加载${this.alt.trim()}图片`
-            : "正在加载图片";
+            ? (isUiChinese() ? `正在加载${this.alt.trim()}图片` : `Loading image ${this.alt.trim()}`)
+            : uiText("正在加载图片");
 
           let imageObserver = null;
           let loadingStarted = false;
@@ -4524,7 +4686,7 @@ const FEATURES = {
                   if (!element.__betterUiImropvementImageActive) return;
                   renderStatus(
                     "error",
-                    `无法显示图片：${this.alt || this.target}`,
+                    `${isUiChinese() ? "无法显示图片：" : "Could not display image: "}${this.alt || this.target}`,
                   );
                 }, { once: true });
                 image.src = source;
@@ -4541,7 +4703,7 @@ const FEATURES = {
                 const detail = String(error?.message || error || "").trim();
                 renderStatus(
                   "error",
-                  `无法加载图片：${this.alt || this.target}${detail ? `（${detail}）` : ""}`,
+                  `${isUiChinese() ? "无法加载图片：" : "Could not load image: "}${this.alt || this.target}${detail ? `（${detail}）` : ""}`,
                 );
               });
           };
@@ -4557,7 +4719,7 @@ const FEATURES = {
             editor.type = "text";
             editor.value = this.source;
             editor.setAttribute(EDITOR_ATTR, "");
-            editor.setAttribute("aria-label", "Markdown 图片语法");
+            editor.setAttribute("aria-label", uiText("Markdown 图片语法"));
             editor.spellcheck = false;
             element.setAttribute(EDITING_ATTR, "");
             element.replaceChildren(editor);
@@ -4887,7 +5049,7 @@ const FEATURES = {
       observer.disconnect();
       for (const state of Array.from(states.values())) removeState(state);
       while (imageReadQueue.length) {
-        imageReadQueue.shift().reject(new Error("图片预览已停止"));
+        imageReadQueue.shift().reject(new Error(uiText("图片预览已停止")));
       }
       imageCache.clear();
       imageCacheBytes = 0;
@@ -5573,7 +5735,7 @@ const FEATURES = {
       if (!Number.isFinite(seconds)) return null;
       const date = new Date(seconds * 1000);
       if (!Number.isFinite(date.getTime())) return null;
-      return date.toLocaleTimeString(undefined, {
+      return date.toLocaleTimeString(isUiChinese() ? "zh-CN" : "en", {
         ...(includeDay ? { weekday: "short" } : {}),
         hour: "numeric",
         minute: "2-digit",
@@ -5600,7 +5762,7 @@ const FEATURES = {
         return text || null;
       }
       if (typeof value !== "object") return null;
-      if (value.unlimited === true) return "无限";
+      if (value.unlimited === true) return uiText("无限");
       for (const key of [
         "balance",
         "remaining",
@@ -5975,6 +6137,8 @@ const FEATURES = {
       if (relevant) onMutate();
     });
     obs.observe(document.documentElement, { childList: true, subtree: true });
+    const refreshLanguage = () => ensureMounted(true);
+    languageRefresh.add(refreshLanguage);
     const interval = window.setInterval(onMutate, 15_000);
     window.addEventListener("focus", onMutate);
     document.addEventListener("visibilitychange", onMutate);
@@ -5987,6 +6151,7 @@ const FEATURES = {
         window.dispatchEvent(new CustomEvent("codexpp-usage-bridge-stop"));
       }
       obs.disconnect();
+      languageRefresh.delete(refreshLanguage);
       window.clearInterval(interval);
       if (scheduleTimer) window.clearTimeout(scheduleTimer);
       window.removeEventListener("focus", onMutate);
@@ -6013,7 +6178,7 @@ const FEATURES = {
     let hovering = false;
     const render = () => {
       const dark = document.documentElement.dataset.theme === "dark";
-      const zh = /^zh/i.test(document.documentElement.lang || "");
+      const zh = isUiChinese();
       const label = dark ? (zh ? "切换为浅色外观" : "Switch to light appearance") : (zh ? "切换为深色外观" : "Switch to dark appearance");
       const state = `${dark}:${zh}:${hovering}`;
       if (button.dataset.state === state) return;
@@ -6043,7 +6208,7 @@ const FEATURES = {
         await sessionThreadActions.setAppTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
       } catch (error) {
         api.log.warn("App theme switch failed", error);
-        button.title = /^zh/i.test(document.documentElement.lang || "") ? "切换失败，请重试或在 Codex 外观设置中切换" : "Could not switch; retry or use Codex appearance settings";
+        button.title = isUiChinese() ? "切换失败，请重试或在 Codex 外观设置中切换" : "Could not switch; retry or use Codex appearance settings";
       } finally {
         if (!disposed) button.disabled = false;
       }
@@ -6055,12 +6220,14 @@ const FEATURES = {
       if (!button.isConnected) refresh();
     });
     layoutObserver.observe(document.documentElement, { childList: true, subtree: true });
+    languageRefresh.add(render);
     const themeObserver = new MutationObserver(render);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "lang"] });
     refresh();
     return () => {
       disposed = true;
       layoutObserver.disconnect();
+      languageRefresh.delete(render);
       themeObserver.disconnect();
       const slot = button.parentElement;
       button.remove();
@@ -7378,7 +7545,7 @@ const FEATURES = {
     };
 
     const displaySectionTitle = (title) => {
-      if (!/^zh/i.test(document.documentElement.lang || "")) return title;
+      if (!isUiChinese()) return ({ "常用": "General", "收藏": "Favorites", "命令": "Commands", "技能": "Skills" })[title] ?? title;
       return title === "General" ? "常用" : title === "Favorites" ? "收藏" : title === "commands" ? "命令" : title;
     };
 
@@ -9371,7 +9538,7 @@ const FEATURES = {
       } catch {
         api.log.warn("Project colors could not be saved");
         if (manual && !disposed) {
-          const zh = /^zh(?:-|$)/i.test(document.documentElement.lang || navigator.language || "");
+          const zh = isUiChinese();
           sessionThreadActions.showStorageError(zh
             ? "项目颜色未保存，请重新选择。"
             : "Project color wasn’t saved. Select the color again to retry.");
@@ -9443,9 +9610,7 @@ const FEATURES = {
     });
 
     const nativeMenuLabels = () => {
-      const isChinese = /^zh(?:-|$)/i.test(
-        document.documentElement.lang || navigator.language || "",
-      );
+      const isChinese = isUiChinese();
       if (!isChinese) {
         return {
           title: "Project color",
@@ -10100,7 +10265,7 @@ function styleSidebarControl(button) {
 }
 
 function renderUsageBox(api, snapshot, compact = false) {
-  const zh = /^zh/i.test(document.documentElement.lang || "");
+  const zh = isUiChinese();
   const BASE_ORDER = ["5h", "weekly"];
   let order = [...BASE_ORDER];
   let kind = api.storage.get("usage:visible-kind", "5h");
@@ -10190,7 +10355,7 @@ function renderUsageBox(api, snapshot, compact = false) {
     setText(
       left,
       compact ? (kind === "5h" ? "5h" : kind === "weekly" ? (zh ? "每周" : "Week") : (zh ? "点数" : "Credit"))
-        : entry?.label || (kind === "5h" ? "5h" : kind === "weekly" ? "Weekly" : "Credit"),
+        : kind === "5h" ? "5h" : kind === "weekly" ? (zh ? "每周" : "Weekly") : (zh ? "点数" : "Credit"),
     );
 
     const pctEl = singleRightSpan();
@@ -10225,7 +10390,7 @@ function renderUsageBox(api, snapshot, compact = false) {
     const reset = entry?.resetAt || "—";
     const parts = compact ? reset.match(/^(.*?)(\d{1,2}:\d{2})(.*)$/u) : null;
     const day = parts ? `${parts[1].replace(/[,，]/g, "").trim()} ${parts[3].trim()}`.trim() : "";
-    setText(left, compact ? day || (zh ? "重置" : "Reset") : "Resets:");
+    setText(left, compact ? day || (zh ? "重置" : "Reset") : (zh ? "重置" : "Resets:"));
     setClass(left, "truncate text-token-text-secondary");
     const t = singleRightSpan();
     setClass(t, "tabular-nums");
@@ -10350,7 +10515,7 @@ function writeFlag(api, id, on) {
       select.hidden = true;
       const host = document.createElement("span");
       host.dataset.buiNativeChoice = "true";
-      host.textContent = "正在加载 Codex 选项…";
+      host.textContent = uiText("正在加载 Codex 选项…");
       select.before(host);
       void loadNativeChoices().then(runtime => {
         if (nativeChoicesStopped || !host.isConnected || !select.isConnected) return;
@@ -10425,18 +10590,23 @@ function writeFlag(api, id, on) {
     if (target && target.id !== "better-ui-imropvement-ui-native-settings-nav") deactivateNativeSettingsPanel();
   };
   if (loaderApi?.settings?.registerPage) {
+    let languageDraft;
     settingsPageHandle = loaderApi.settings.registerPage({
       id: "main",
-      title: "界面增强",
+      title: uiText("界面增强"),
+      titles: { zh: "界面增强", en: "Interface enhancements" },
+      onLanguageChange: setUiLanguage,
       description: "",
       iconSvg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg" class="icon-sm inline-block align-middle" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M9 9h12"/></svg>',
       render(root) {
         root.dataset.betterUiImropvementUiSettingsRoot = "true";
         root.innerHTML = settingsPanelHtml();
-        bindSettingsPanel(root);
+        const captureDraft = bindSettingsPanel(root, languageDraft);
+        languageDraft = null;
         ensureSettingsStyle();
         refreshSettingsPanel(root);
-        return () => {
+        return (reason) => {
+          if (reason?.languageChange) languageDraft = captureDraft?.();
           unmountNativeChoices(root);
           delete root.dataset.betterUiImropvementUiSettingsRoot;
           root.innerHTML = "";
@@ -10505,7 +10675,7 @@ function writeFlag(api, id, on) {
     tab.className = "codex-plus-tab-button";
     tab.dataset.codexPlusTab = "betterUiImropvement";
     tab.dataset.active = "false";
-    tab.textContent = "界面增强";
+    tab.textContent = uiText("界面增强");
     tabs.appendChild(tab);
 
     const panel = document.createElement("div");
@@ -10519,14 +10689,14 @@ function writeFlag(api, id, on) {
     refreshSettingsPanel();
   }
 
-  function bindProjectThemeEditor(panel) {
+  function bindProjectThemeEditor(panel, previous) {
     const root = panel.querySelector("[data-bui-theme-editor]");
     if (!root) return;
-    let draft = structuredClone(projectTheme);
-    let selectedColor = "blue";
-    let editMode = draft.mode === "auto" ? (getComputedStyle(document.documentElement).colorScheme.includes("dark") ? "dark" : "light") : draft.mode;
+    let draft = previous?.draft ?? structuredClone(projectTheme);
+    let selectedColor = previous?.selectedColor ?? "blue";
+    let editMode = previous?.editMode ?? (draft.mode === "auto" ? (getComputedStyle(document.documentElement).colorScheme.includes("dark") ? "dark" : "light") : draft.mode);
     let busy = false;
-    let pending = false;
+    let pending = previous?.pending ?? false;
     const message = text => {
       root.querySelector("[data-theme-status]").textContent = text;
       const dialogStatus = root.querySelector("[data-theme-import-status]");
@@ -10538,50 +10708,50 @@ function writeFlag(api, id, on) {
       node.style.cssText = `${projectThemeVariables(draft)};color-scheme:${editMode};background:${draft.variants[editMode].surface}`;
       node.innerHTML = [selectedColor, selectedColor === "purple" ? "blue" : "purple"].map((id, index) => `
         <div class="bui-theme-preview-project" style="--preview-accent:var(--codexpp-project-${id}-tint);--preview-text:var(--codexpp-project-${id}-text);--preview-bg:var(--codexpp-project-${id}-background);--preview-border:var(--codexpp-project-${id}-border)">
-          <div class="bui-theme-preview-title">${index ? "另一个项目" : "项目示例"}</div>
-          ${index ? "" : '<div class="bui-theme-preview-project-chat">项目内会话</div>'}
+          <div class="bui-theme-preview-title">${uiText(index ? "另一个项目" : "项目示例")}</div>
+          ${index ? "" : `<div class="bui-theme-preview-project-chat">${uiText("项目内会话")}</div>`}
         </div>
-        ${index ? "" : `<div style="--preview-accent:var(--codexpp-project-${id}-tint)"><div class="bui-theme-preview-thread">普通会话</div><div class="bui-theme-preview-thread" data-active>当前会话</div></div>`}`).join("");
+        ${index ? "" : `<div style="--preview-accent:var(--codexpp-project-${id}-tint)"><div class="bui-theme-preview-thread">${uiText("普通会话")}</div><div class="bui-theme-preview-thread" data-active>${uiText("当前会话")}</div></div>`}`).join("");
       const badge = root.querySelector("[data-theme-badge]");
       badge.style.cssText = `background:${draft.variants[editMode].surface};color:${draft.variants[editMode].colors[selectedColor].text}`;
       root.querySelector("[data-theme-pending]").hidden = !pending;
     };
-    const row = (label, control) => `<div class="bui-theme-row"><span class="bui-theme-label">${label}</span><div class="bui-theme-control">${control}</div></div>`;
+    const row = (label, control) => `<div class="bui-theme-row"><span class="bui-theme-label">${uiText(label)}</span><div class="bui-theme-control">${control}</div></div>`;
     const colorInput = (path, value, label) => `<span class="bui-theme-color-pair">
-      <input type="color" value="${value}" data-theme-path="${path}" aria-label="${label}取色器" title="${label}">
-      <input type="text" value="${value}" data-theme-path="${path}" pattern="#[0-9a-fA-F]{6}" maxlength="7" required spellcheck="false" aria-label="${label}十六进制颜色">
+      <input type="color" value="${value}" data-theme-path="${path}" aria-label="${uiText(label)}${uiText("取色器")}" title="${uiText(label)}">
+      <input type="text" value="${value}" data-theme-path="${path}" pattern="#[0-9a-fA-F]{6}" maxlength="7" required spellcheck="false" aria-label="${uiText(label)}${uiText("十六进制颜色")}">
     </span>`;
     const render = () => {
       const customOpen = root.querySelector("[data-theme-custom]")?.open;
       const advancedOpen = root.querySelector("[data-theme-advanced]")?.open;
       const previewOpen = root.querySelector("[data-theme-preview-details]")?.open ?? true;
       unmountNativeChoices(root);
-      root.innerHTML = `<fieldset class="bui-theme-fieldset" aria-label="插件项目与会话配色">
+      root.innerHTML = `<fieldset class="bui-theme-fieldset" aria-label="${uiText("插件项目与会话配色")}">
         <div class="bui-theme-card">
-          ${row("配色预设", `<div class="bui-theme-tools"><button type="button" class="bui-theme-quiet" data-theme-action="open-import" aria-haspopup="dialog">导入</button><button type="button" class="bui-theme-quiet" data-theme-action="export">导出</button><span class="bui-theme-preset"><span data-theme-badge aria-hidden="true">Aa</span><select data-theme-preset aria-label="主题预设"><option value="codex">Codex 默认</option><option value="github">GitHub</option><option value="vscode">VS Code</option><option value="custom">自定义</option></select></span></div>`)}
-          ${row("配色模式", '<select data-theme-mode aria-label="插件明暗模式"><option value="auto">跟随 Codex</option><option value="light">浅色</option><option value="dark">深色</option></select>')}
+          ${row("配色预设", `<div class="bui-theme-tools"><button type="button" class="bui-theme-quiet" data-theme-action="open-import" aria-haspopup="dialog">${uiText("导入")}</button><button type="button" class="bui-theme-quiet" data-theme-action="export">${uiText("导出")}</button><span class="bui-theme-preset"><span data-theme-badge aria-hidden="true">Aa</span><select data-theme-preset aria-label="${uiText("主题预设")}"><option value="codex">${uiText("Codex 默认")}</option><option value="github">GitHub</option><option value="vscode">VS Code</option><option value="custom">${uiText("自定义")}</option></select></span></div>`)}
+          ${row("配色模式", `<select data-theme-mode aria-label="${uiText("插件明暗模式")}"><option value="auto">${uiText("跟随 Codex")}</option><option value="light">${uiText("浅色")}</option><option value="dark">${uiText("深色")}</option></select>`)}
         </div>
-        <details class="bui-theme-details bui-theme-card" data-theme-custom ${customOpen ? "open" : ""}><summary>自定义配色</summary>
+        <details class="bui-theme-details bui-theme-card" data-theme-custom ${customOpen ? "open" : ""}><summary>${uiText("自定义配色")}</summary>
           <div class="bui-theme-editor-grid"><div class="bui-theme-fields">
-          ${row("编辑配色", '<select data-theme-edit-mode aria-label="编辑明暗配色"><option value="light">浅色</option><option value="dark">深色</option></select>')}
-          ${row("项目颜色", `<select data-theme-color aria-label="编辑颜色槽位">${Object.entries(PROJECT_THEME_COLORS).map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}</select>`)}
-          ${Object.entries({ accent: "强调色", background: "背景", text: "前景", border: "边框" }).map(([field, label]) => row(label, colorInput(`variants.${editMode}.colors.${selectedColor}.${field}`, draft.variants[editMode].colors[selectedColor][field], `${editMode === "dark" ? "深色" : "浅色"}${label}`))).join("")}
-        <details class="bui-theme-details bui-theme-advanced" data-theme-advanced ${advancedOpen ? "open" : ""}><summary>布局与名称</summary>
-          ${row("主题名称", `<input data-theme-name aria-label="主题名称" value="${escapeAttr(draft.name)}" maxlength="60" required>`)}
+          ${row("编辑配色", `<select data-theme-edit-mode aria-label="${uiText("编辑明暗配色")}"><option value="light">${uiText("浅色")}</option><option value="dark">${uiText("深色")}</option></select>`)}
+          ${row("项目颜色", `<select data-theme-color aria-label="${uiText("编辑颜色槽位")}">${Object.entries(PROJECT_THEME_COLORS).map(([id, name]) => `<option value="${id}">${uiText(name)}</option>`).join("")}</select>`)}
+          ${Object.entries({ accent: "强调色", background: "背景", text: "前景", border: "边框" }).map(([field, label]) => row(label, colorInput(`variants.${editMode}.colors.${selectedColor}.${field}`, draft.variants[editMode].colors[selectedColor][field], `${uiText(editMode === "dark" ? "深色" : "浅色")}${isUiChinese() ? "" : " "}${uiText(label)}`))).join("")}
+        <details class="bui-theme-details bui-theme-advanced" data-theme-advanced ${advancedOpen ? "open" : ""}><summary>${uiText("布局与名称")}</summary>
+          ${row("主题名称", `<input data-theme-name aria-label="${uiText("主题名称")}" value="${escapeAttr(draft.preset === "codex" ? uiText(draft.name) : draft.name)}" maxlength="60" required>`)}
           ${row("预览画布底色", colorInput(`variants.${editMode}.surface`, draft.variants[editMode].surface, "预览画布底色"))}
-          ${Object.entries(PROJECT_THEME_STYLE_FIELDS).filter(([key]) => key !== "stripeWidth").map(([key, [label, min, max]]) => row(label, `<input type="number" aria-label="${label}" data-theme-style="${key}" min="${min}" max="${max}" step="1" required value="${draft.styles[key]}">`)).join("")}
+          ${Object.entries(PROJECT_THEME_STYLE_FIELDS).filter(([key]) => key !== "stripeWidth").map(([key, [label, min, max]]) => row(label, `<input type="number" aria-label="${uiText(label)}" data-theme-style="${key}" min="${min}" max="${max}" step="1" required value="${draft.styles[key]}">`)).join("")}
         </details>
-          </div><details class="bui-theme-details bui-theme-preview-pane" data-theme-preview-details ${previewOpen ? "open" : ""}><summary>预览</summary><div data-theme-preview aria-label="项目主题预览"></div></details></div>
+          </div><details class="bui-theme-details bui-theme-preview-pane" data-theme-preview-details ${previewOpen ? "open" : ""}><summary>${uiText("预览")}</summary><div data-theme-preview aria-label="${uiText("项目主题预览")}"></div></details></div>
         </details>
-        <div class="bui-theme-pending" data-theme-pending ${pending ? "" : "hidden"}><span>当前预览尚未应用</span><div class="bui-theme-actions"><button type="button" data-theme-action="reset">取消修改</button><button type="button" data-theme-action="save">应用主题</button></div></div>
+        <div class="bui-theme-pending" data-theme-pending ${pending ? "" : "hidden"}><span>${uiText("当前预览尚未应用")}</span><div class="bui-theme-actions"><button type="button" data-theme-action="reset">${uiText("取消修改")}</button><button type="button" data-theme-action="save">${uiText("应用主题")}</button></div></div>
       </fieldset>
       <div class="bui-theme-status" data-theme-status role="status" aria-live="polite"></div>
-      <dialog class="bui-theme-import-dialog" aria-label="导入主题">
-        <h3>导入主题</h3><p class="bui-theme-import-warning">导入会替换当前编辑草稿；应用后才保存。</p>
-        <label class="bui-theme-file">选择主题文件<input type="file" accept=".json,application/json" data-theme-file></label>
-        <details class="bui-theme-paste"><summary>粘贴主题内容</summary><label class="bui-theme-json-label"><textarea data-theme-json aria-label="主题内容" rows="7" maxlength="65536" spellcheck="false" placeholder="粘贴 Better UI 导出的主题内容"></textarea></label></details>
+      <dialog class="bui-theme-import-dialog" aria-label="${uiText("导入主题")}">
+        <h3>${uiText("导入主题")}</h3><p class="bui-theme-import-warning">${uiText("导入会替换当前编辑草稿；应用后才保存。")}</p>
+        <label class="bui-theme-file">${uiText("选择主题文件")}<input type="file" accept=".json,application/json" data-theme-file></label>
+        <details class="bui-theme-paste"><summary>${uiText("粘贴主题内容")}</summary><label class="bui-theme-json-label"><textarea data-theme-json aria-label="${uiText("主题内容")}" rows="7" maxlength="65536" spellcheck="false" placeholder="${uiText("粘贴 Better UI 导出的主题内容")}"></textarea></label></details>
         <div data-theme-import-status class="bui-theme-status" role="status"></div>
-        <div class="bui-theme-actions"><button type="button" data-theme-action="close-import">取消</button><button type="button" data-theme-action="import">导入并预览</button></div>
+        <div class="bui-theme-actions"><button type="button" data-theme-action="close-import">${uiText("取消")}</button><button type="button" data-theme-action="import">${uiText("导入并预览")}</button></div>
       </dialog>`;
       root.querySelector("[data-theme-preset]").value = draft.preset;
       root.querySelector("[data-theme-color]").value = selectedColor;
@@ -10603,13 +10773,13 @@ function writeFlag(api, id, on) {
         applyProjectTheme();
         pending = false;
         preview();
-        message("已保存");
+        message(uiText("已保存"));
       } catch (error) {
-        pending = true; preview(); message(`保存失败：${error.message}`);
+        pending = true; preview(); message(`${isUiChinese() ? "保存失败：" : "Could not save: "}${error.message}`);
       } finally { busy = false; root.querySelector("fieldset").disabled = false; }
     };
     const importTheme = text => {
-      if (text.length > 65536) throw new Error("主题文件不能超过 64 KB");
+      if (text.length > 65536) throw new Error(uiText("主题文件不能超过 64 KB"));
       const imported = validateProjectTheme(JSON.parse(text));
       imported.preset = "custom";
       draft = imported;
@@ -10617,7 +10787,7 @@ function writeFlag(api, id, on) {
       render();
       root.querySelector("[data-theme-custom]").open = true;
       root.querySelector("[data-theme-preview-details]").open = true;
-      message("导入成功。检查预览后点击“应用主题”。");
+      message(uiText("导入成功。检查预览后点击“应用主题”。"));
     };
     root.addEventListener("input", event => {
       const input = event.target;
@@ -10654,13 +10824,13 @@ function writeFlag(api, id, on) {
         } else if (input.matches("[data-theme-edit-mode]")) { editMode = input.value; render(); }
         else if (input.matches("[data-theme-color]")) { selectedColor = input.value; render(); }
         else if (input.matches("[data-theme-file]") && input.files[0]) {
-          if (input.files[0].size > 65536) throw new Error("主题文件不能超过 64 KB");
+          if (input.files[0].size > 65536) throw new Error(uiText("主题文件不能超过 64 KB"));
           busy = true;
           root.querySelector("fieldset").disabled = true;
           const text = await input.files[0].text();
           if (root.isConnected && projectThemeStyle.isConnected) importTheme(text);
         } else if (input.matches('[data-theme-path][type="color"]')) { if (!pending) await save(); }
-      } catch (error) { message(`未导入：${error.message}`); }
+      } catch (error) { message(`${isUiChinese() ? "未导入：" : "Import failed: "}${error.message}`); }
       finally { busy = false; root.querySelector("fieldset").disabled = false; }
     });
     root.addEventListener("click", async event => {
@@ -10670,7 +10840,7 @@ function writeFlag(api, id, on) {
         const action = button.dataset.themeAction;
         if (action === "open-import") { root.querySelector("dialog").showModal(); return; }
         if (action === "close-import") { root.querySelector("dialog").close(); return; }
-        if (action === "reset") { draft = structuredClone(projectTheme); pending = false; render(); message("已取消修改。"); return; }
+        if (action === "reset") { draft = structuredClone(projectTheme); pending = false; render(); message(uiText("已取消修改。")); return; }
         if (action === "import") { importTheme(root.querySelector("[data-theme-json]").value); return; }
         if (action === "save") { await save(); return; }
         if (action === "export") {
@@ -10678,15 +10848,27 @@ function writeFlag(api, id, on) {
           const url = URL.createObjectURL(new Blob([JSON.stringify(validateProjectTheme(draft), null, 2) + "\n"], { type: "application/json" }));
           const link = document.createElement("a"); link.href = url; link.download = "better-ui-theme.json"; link.click();
           window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-          message("已导出主题。");
+          message(uiText("已导出主题。"));
         }
-      } catch (error) { message(`未应用：${error.message}`); }
+      } catch (error) { message(`${isUiChinese() ? "未应用：" : "Could not apply theme: "}${error.message}`); }
     });
     render();
+    const disclosure = ["custom", "advanced", "preview-details"];
+    if (previous) {
+      for (const key of disclosure) root.querySelector(`[data-theme-${key}]`).open = previous.open[key];
+      root.querySelector("[data-theme-json]").value = previous.json;
+      if (previous.dialog) root.querySelector("dialog").showModal();
+    }
+    return () => ({
+      draft, selectedColor, editMode, pending,
+      open: Object.fromEntries(disclosure.map(key => [key, root.querySelector(`[data-theme-${key}]`).open])),
+      json: root.querySelector("[data-theme-json]").value,
+      dialog: root.querySelector("dialog").open,
+    });
   }
 
-  function bindSettingsPanel(panel) {
-    bindProjectThemeEditor(panel);
+  function bindSettingsPanel(panel, previous) {
+    const captureDraft = bindProjectThemeEditor(panel, previous);
     panel.addEventListener("change", (event) => {
       if (event.target?.matches?.("[data-better-ui-title-model]")) {
         titleModelSettings.select(event.target.value);
@@ -10708,6 +10890,7 @@ function writeFlag(api, id, on) {
       if (!id || meta?.disabled) return;
       setFeatureEnabled(id, !featureEnabled(id));
     }, true);
+    return captureDraft;
   }
 
   function nativeSettingsParts() {
@@ -10773,8 +10956,9 @@ function writeFlag(api, id, on) {
       navButton.type = "button";
       navButton.dataset.settingsPanelSlug = "better-ui-imropvement-ui";
       navButton.removeAttribute("aria-current");
-      navButton.setAttribute("aria-label", "界面增强");
-      navButton.innerHTML = '<div class="flex min-w-0 items-center text-base gap-2 flex-1 text-default"><span class="flex w-4 shrink-0 items-center justify-center" aria-hidden="true">◈</span><span class="text-fade-truncate">界面增强</span></div>';
+      navButton.setAttribute("aria-label", uiText("界面增强"));
+      navButton.innerHTML = '<div class="flex min-w-0 items-center text-base gap-2 flex-1 text-default"><span class="flex w-4 shrink-0 items-center justify-center" aria-hidden="true">◈</span><span class="text-fade-truncate"></span></div>';
+      navButton.querySelector(".text-fade-truncate").textContent = uiText("界面增强");
       navButton.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -10827,23 +11011,23 @@ function writeFlag(api, id, on) {
       <div class="better-ui-imropvement-ui-settings-page">
         ${groups.map((group) => `
           <section class="better-ui-imropvement-ui-settings-section" data-better-ui-imropvement-ui-section="${escapeAttr(group.id)}">
-            <h2 class="better-ui-imropvement-ui-section-title">${escapeHtmlLocal(group.title)}</h2>
+            <h2 class="better-ui-imropvement-ui-section-title">${escapeHtmlLocal(uiText(group.title))}</h2>
             <div class="better-ui-imropvement-ui-settings-group">
-              ${group.features.map((id) => featureInfo.find((item) => item.id === id)).filter(Boolean).map((item) => `
+              ${group.features.map((id) => featureInfo.find((item) => item.id === id)).filter(Boolean).map(translatedFeature).map((item) => `
                 <div class="codex-plus-row better-ui-imropvement-ui-feature-row" data-better-ui-imropvement-ui-row="${escapeAttr(item.id)}">
                   <div class="better-ui-imropvement-ui-feature-copy">
                     <div class="better-ui-imropvement-ui-feature-title-line">
                       <span class="codex-plus-row-title">${escapeHtmlLocal(item.title)}</span>
-                      ${item.id === "thread-permanent-delete" ? '<span class="better-ui-imropvement-ui-feature-warning">不可撤销</span>' : ""}
+                      ${item.id === "thread-permanent-delete" ? `<span class="better-ui-imropvement-ui-feature-warning">${uiText("不可撤销")}</span>` : ""}
                     </div>
                     ${item.hint ? `<div id="bui-help-${escapeAttr(item.id)}" class="better-ui-imropvement-ui-feature-hint">${escapeHtmlLocal(item.hint)}</div>` : ""}
                     ${item.id === "thread-title-regeneration" ? `
                       <div class="better-ui-title-model-control">
-                        <label>备用模型
-                          <select data-better-ui-title-model aria-label="标题生成备用模型" disabled></select>
+                        <label>${uiText("备用模型")}
+                          <select data-better-ui-title-model aria-label="${uiText("标题生成备用模型")}" disabled></select>
                         </label>
                         <span class="better-ui-title-model-status" data-better-ui-title-model-status role="status" aria-live="polite"></span>
-                        <button type="button" data-better-ui-title-model-retry aria-label="重新读取模型列表" hidden>重试</button>
+                        <button type="button" data-better-ui-title-model-retry aria-label="${uiText("重新读取模型列表")}" hidden>${uiText("重试")}</button>
                       </div>
                     ` : ""}
                   </div>
@@ -10876,15 +11060,15 @@ function writeFlag(api, id, on) {
     const state = titleModelSettings.snapshot();
     for (const select of root.querySelectorAll("[data-better-ui-title-model]")) {
       const available = state.models.some((entry) => entry.model === state.selectedModel);
-      select.innerHTML = (available ? "" : `<option value="${escapeAttr(state.selectedModel)}">${escapeHtmlLocal(state.selectedModel)}${state.status === "ready" ? "（当前不可用）" : ""}</option>`) +
+      select.innerHTML = (available ? "" : `<option value="${escapeAttr(state.selectedModel)}">${escapeHtmlLocal(state.selectedModel)}${state.status === "ready" ? uiText("（当前不可用）") : ""}</option>`) +
         state.models.map((entry) => `<option value="${escapeAttr(entry.model)}">${escapeHtmlLocal(entry.displayName)}</option>`).join("");
       select.value = state.selectedModel;
       select.disabled = state.status !== "ready" || state.models.length === 0;
       const control = select.closest(".better-ui-title-model-control");
       const status = control.querySelector("[data-better-ui-title-model-status]");
-      status.textContent = state.status === "loading" ? "正在读取模型…" :
-        state.status === "error" ? `读取失败：${state.error}` :
-          !available ? "当前模型不可用，请选择其他模型。" : "";
+      status.textContent = state.status === "loading" ? uiText("正在读取模型…") :
+        state.status === "error" ? `${isUiChinese() ? "读取失败：" : "Could not load models: "}${state.error}` :
+          !available ? uiText("当前模型不可用，请选择其他模型。") : "";
       const retry = control.querySelector("[data-better-ui-title-model-retry]");
       retry.hidden = state.status !== "error";
       mountNativeChoices(control);
@@ -11176,7 +11360,7 @@ function writeFlag(api, id, on) {
     scriptLoadId: SCRIPT_LOAD_ID,
     api: rendererApi,
     features,
-    featureInfo,
+    get featureInfo() { return featureInfo.map(translatedFeature); },
     threadActionsStatus() {
       return { ...sessionThreadActions.status(), titleModels: titleModelSettings.snapshot() };
     },
